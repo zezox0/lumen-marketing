@@ -57,7 +57,7 @@ function CampaignCard({ c, actions }) {
       )}
       <div className="mt-auto pt-4 flex items-center justify-between">
         <AvatarStack users={c.assignees ?? []} />
-        <span className="text-[12px] text-ink-3 inline-flex items-center gap-1"><Calendar className="size-3.5" />{c.endDate ? (days >= 0 && ['ACTIVE', 'PLANNED'].includes(c.status) ? `${days}d left` : shortDate(c.endDate)) : $t("No end date")}</span>
+        <span className="text-[12px] text-ink-3 inline-flex items-center gap-1"><Calendar className="size-3.5" />{c.endDate ? (days >= 0 && ['ACTIVE', 'PLANNED'].includes(c.status) ? $t('{n}d left', { n: days }) : shortDate(c.endDate)) : $t("No end date")}</span>
       </div>
     </div>
   );

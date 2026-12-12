@@ -49,7 +49,7 @@ export default function AudienceDetail() {
           <KeyValue cols={2} items={[['Segment', humanize(a.segmentType)], ['Platform', humanize(a.platform)], ['Age range', a.ageMin != null || a.ageMax != null ? `${a.ageMin ?? '?'} – ${a.ageMax ?? '?'}` : '—'], ['Category', a.customerCategory], ['Client', a.client ? <Link className="text-brand font-semibold" to={`/clients/${a.client.id}`}>{a.client.name}</Link> : '—'], ['Created', date(a.createdAt)]]} />
           <div className="mt-5"><div className="eyebrow mb-1.5 flex items-center gap-1"><MapPin className="size-3" />{$t("Location")}</div><p className="text-[13.5px]">{a.location ?? '—'}</p></div>
           {[['Interests', a.interests], ['Behaviors', a.behaviors]].map(([l, v]) => (
-            <div key={l} className="mt-5"><div className="eyebrow mb-1.5">{l}</div>{tags(v).length ? <div className="flex flex-wrap gap-1.5">{tags(v).map((t) => <span key={t} className="px-2.5 h-7 inline-flex items-center rounded-full bg-surface-3 text-[12.5px] text-ink-2">{t}</span>)}</div> : <p className="text-[13px] text-ink-3">—</p>}</div>
+            <div key={l} className="mt-5"><div className="eyebrow mb-1.5">{$t(l)}</div>{tags(v).length ? <div className="flex flex-wrap gap-1.5">{tags(v).map((t) => <span key={t} className="px-2.5 h-7 inline-flex items-center rounded-full bg-surface-3 text-[12.5px] text-ink-2">{t}</span>)}</div> : <p className="text-[13px] text-ink-3">—</p>}</div>
           ))}
           {a.notes && <div className="mt-5"><div className="eyebrow mb-1">{$t("Notes")}</div><p className="text-[13px] text-ink-2 whitespace-pre-wrap">{a.notes}</p></div>}
         </Card>

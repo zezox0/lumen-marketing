@@ -65,7 +65,7 @@ export default function ClientDetail() {
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
         <StatCard label={$t("Campaigns")} value={s.campaignCount} icon={Megaphone} />
         <StatCard label={$t("Active")} value={s.byStatus.ACTIVE ?? 0} tone="emerald" />
-        {s.totalBudget !== undefined && <><StatCard label={$t("Total budget")} value={money(s.totalBudget)} tone="brand" /><StatCard label={$t("Spent")} value={money(s.totalSpent)} tone="amber" hint={`${money(s.remaining)} remaining`} /></>}
+        {s.totalBudget !== undefined && <><StatCard label={$t("Total budget")} value={money(s.totalBudget)} tone="brand" /><StatCard label={$t("Spent")} value={money(s.totalSpent)} tone="amber" hint={$t('{n} remaining', { n: money(s.remaining) })} /></>}
       </div>
       <div className="grid gap-4 xl:grid-cols-3">
         <Card padded={false} className="xl:col-span-2">

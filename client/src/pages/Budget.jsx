@@ -49,19 +49,19 @@ export default function Budget() {
         {can('manage_budgets') && <Button icon={Plus} onClick={() => setModal({})}>{$t("Record expense")}</Button>}
       </>} />
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-        <StatCard label={$t("Total budget")} value={money(t.budget)} icon={Wallet} hint={`${t.campaigns} campaigns`} />
+        <StatCard label={$t("Total budget")} value={money(t.budget)} icon={Wallet} hint={$t('{n} campaigns', { n: t.campaigns })} />
         <StatCard label={$t("Total spent")} value={money(t.spent)} icon={Receipt} tone="amber" />
         <StatCard label={$t("Remaining balance")} value={money(t.remaining)} icon={PiggyBank} tone={t.remaining < 0 ? 'rose' : 'emerald'} />
-        <StatCard label={$t("Utilisation")} value={pct(t.utilization)} icon={Gauge} tone={t.utilization >= sum.threshold ? 'amber' : 'brand'} hint={`warning at ${sum.threshold}%`} />
+        <StatCard label={$t("Utilisation")} value={pct(t.utilization)} icon={Gauge} tone={t.utilization >= sum.threshold ? 'amber' : 'brand'} hint={$t('Warning at {n}%', { n: sum.threshold })} />
       </div>
       {sum.warnings.length > 0 && (
         <Card className="border-amber-200 dark:border-amber-500/30 bg-amber-50/50 dark:bg-amber-500/5">
-          <CardHeader icon={AlertTriangle} title={`${sum.warnings.length} budget warning${sum.warnings.length > 1 ? 's' : ''}`} subtitle={`Campaigns at or above ${sum.threshold}% of budget`} />
+          <CardHeader icon={AlertTriangle} title={$t('{n} budget warnings', { n: sum.warnings.length })} subtitle={$t('Campaigns at or above {n}% of budget', { n: sum.threshold })} />
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {sum.warnings.map((w) => (
               <Link key={w.id} to={`/campaigns/${w.id}?tab=budget`} className="rounded-xl bg-surface border border-line p-3 hover:shadow-pop transition">
                 <div className="flex justify-between gap-2"><span className="font-semibold text-[13.5px] truncate">{w.name}</span><Badge tone={budgetTone(w.budgetState)}>{w.budgetState === 'over' ? $t("Over budget") : $t("Warning")}</Badge></div>
-                <div className="text-[12px] text-ink-3 mt-1 mb-2">{money(w.spent)}{' '}{$t("of")}{' '}{money(w.budget)} · {w.remaining < 0 ? `${money(-w.remaining)} over` : `${money(w.remaining)} left`}</div>
+                <div className="text-[12px] text-ink-3 mt-1 mb-2">{money(w.spent)}{' '}{$t("of")}{' '}{money(w.budget)} · {w.remaining < 0 ? $t('{n} over', { n: money(-w.remaining) }) : $t('{n} left', { n: money(w.remaining) })}</div>
                 <Progress value={w.utilization} tone={budgetTone(w.budgetState)} showLabel />
               </Link>
             ))}
@@ -85,7 +85,7 @@ export default function Budget() {
         ]} />
       </Card>
       <Card padded={false}>
-        <div className="p-5 pb-0"><CardHeader className="mb-0" icon={Receipt} title={$t("Expenses")} subtitle={data ? `${data.total} expenses · ${money(data.filteredTotal)} matching filters` : ''} action={<ExportMenu url="/io/export/expenses" size="sm" />} /></div>
+        <div className="p-5 pb-0"><CardHeader className="mb-0" icon={Receipt} title={$t("Expenses")} subtitle={data ? $t('{n} expenses · {total} matching filters', { n: data.total, total: money(data.filteredTotal) }) : ''} action={<ExportMenu url="/io/export/expenses" size="sm" />} /></div>
         <FilterBar>
           <SearchInput value={s.search} onChange={(v) => set({ search: v })} placeholder={$t("Vendor, description, campaign…")} className="flex-1 min-w-[200px]" />
           <Select value={s.campaignId} onChange={(e) => set({ campaignId: e.target.value })} options={o.campaigns ?? []} placeholder={$t("All campaigns")} />

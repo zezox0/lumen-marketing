@@ -6,6 +6,9 @@ import { logActivity, notify } from '../../utils/activity.js';
 import { expenseWhere, campaignWhere, and } from '../../services/scope.js';
 import { spendByCampaign, financials, getWarningThreshold } from '../../services/finance.js';
 import { removeStored, sendStored } from '../../middleware/upload.js';
+import { env } from '../../config/env.js';
+import { mailConfigured, sendMail } from '../../services/mail/mailer.js';
+import { budgetAlertEmail } from '../../services/mail/templates.js';
 
 export const EXPENSE_CATEGORIES = ['ADVERTISING', 'CONTENT_PRODUCTION', 'INFLUENCER', 'SOFTWARE', 'EVENTS', 'PRINTING', 'AGENCY_FEES', 'TRAVEL', 'OTHER'];
 
@@ -63,14 +66,31 @@ async function checkBudgetAlert(req, campaign, prevSpent) {
   const before = financials(campaign.budget, prevSpent, threshold).budgetState;
   const after = financials(campaign.budget, spent, threshold);
   if (after.budgetState !== 'ok' && after.budgetState !== before) {
-    const managers = await prisma.user.findMany({ where: { isActive: true, role: { key: { in: ['ADMIN', 'MANAGER'] } } }, select: { id: true } });
+    const managers = await prisma.user.findMany({ where: { isActive: true, role: { key: { in: ['ADMIN', 'MANAGER'] } } }, select: { id: true, email: true, fullName: true, language: true } });
     await notify(managers.map((m) => m.id), {
       type: 'budget',
       title: after.budgetState === 'over' ? 'Campaign over budget' : 'Budget warning',
       body: `"${campaign.name}" has used ${after.utilization}% of its budget`,
       link: `/campaigns/${campaign.id}?tab=budget`,
     });
+    emailBudgetAlert(managers, campaign, after); // fire-and-forget: never slows or fails the expense request
   }
+}
+
+// RFC 2606 / 6761 reserved domains can never receive mail (demo and test accounts use them): don't try.
+const RESERVED_MAIL = /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|example|test|invalid|localhost)$/i;
+
+/** Emails each manager in their own language. Failures are logged, never thrown. */
+function emailBudgetAlert(managers, campaign, f) {
+  if (!mailConfigured()) return;
+  (async () => {
+    const s = await prisma.companySettings.findUnique({ where: { id: 1 }, select: { companyName: true, currency: true } }).catch(() => null);
+    const link = `${env.CLIENT_URL}/campaigns/${campaign.id}?tab=budget`;
+    for (const m of managers.filter((x) => x.email && !RESERVED_MAIL.test(x.email))) {
+      const mail = budgetAlertEmail({ name: m.fullName, campaign: campaign.name, state: f.budgetState, utilization: f.utilization, budget: f.budget, spent: f.spent, remaining: f.remaining, currency: s?.currency ?? 'USD', link, appName: s?.companyName || 'Lumen', lang: m.language });
+      await sendMail({ to: m.email, ...mail }).catch((err) => console.error(`[mail] budget alert to user ${m.id} failed: ${err.message}`));
+    }
+  })().catch((err) => console.error('[mail] budget alert failed:', err.message));
 }
 
 export async function create(req, res) {

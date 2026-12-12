@@ -74,11 +74,11 @@ function AttentionPanel({ items }) {
             <p className="text-[12.5px] text-ink-3">{$t('Budget, schedule and task risks — most urgent first')}</p>
           </div>
         </div>
-        {items.length > 6 && <Button size="sm" variant="ghost" onClick={() => setAll((v) => !v)}>{all ? $t('Show less') : $t('Show all {n}', { n: items.length })}</Button>}
+        {items.length > 3 && <Button size="sm" variant="ghost" className={items.length > 6 ? '' : 'sm:hidden'} onClick={() => setAll((v) => !v)}>{all ? $t('Show less') : $t('Show all {n}', { n: items.length })}</Button>}
       </div>
       <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-        {shown.map((a) => (
-          <li key={a.id}>
+        {shown.map((a, i) => (
+          <li key={a.id} className={!all && i >= 3 ? 'hidden sm:block' : undefined}>
             <Link to={`/campaigns/${a.id}`} className="flex flex-col h-full rounded-xl border border-line bg-surface p-3 hover:border-rose-300 hover:shadow-pop transition">
               <div className="flex items-center justify-between gap-2"><span className="font-semibold text-[13.5px] truncate">{a.name}</span><Badge value={a.status} /></div>
               <ul className="mt-1.5 space-y-0.5 flex-1">{a.reasons.map((r) => <li key={r} className="text-[12px] text-ink-2 flex gap-1.5"><span className="text-rose-500">•</span>{reasonText(r)}</li>)}</ul>

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -96,7 +97,8 @@ export function createApp() {
   app.use('/api', notFoundHandler);
 
   // In production, serve the built SPA from client/dist.
-  const dist = path.resolve('../client/dist');
+  // Resolved from this file, not the working directory, so `npm start` works from the repo root, server/ or a container.
+  const dist = process.env.CLIENT_DIST ? path.resolve(process.env.CLIENT_DIST) : fileURLToPath(new URL('../../client/dist', import.meta.url));
   if (isProd && fs.existsSync(dist)) {
     app.use(express.static(dist, { index: false, maxAge: '1h' }));
     app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));

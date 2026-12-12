@@ -89,7 +89,7 @@ export function StatCard({ label, value, icon: Icon, tone = 'brand', hint, trend
         <span className="text-[12.5px] font-semibold text-ink-3">{tx(label)}</span>
         {Icon && <span className={clsx('grid place-items-center size-8 rounded-xl', ring)}><Icon className="size-4" /></span>}
       </div>
-      <div className="mt-2 text-[24px] font-extrabold tracking-tight text-ink tabular-nums leading-none">{value}</div>
+      <div className="mt-2 text-[19px] sm:text-[24px] font-extrabold tracking-tight text-ink tabular-nums leading-none whitespace-nowrap">{value}</div>
       {(hint || trend != null) && (
         <div className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-3">
           {trend != null && (trend >= 0 ? <TrendingUp className="size-3.5 text-emerald-500" /> : <TrendingDown className="size-3.5 text-rose-500" />)}

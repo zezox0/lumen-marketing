@@ -314,7 +314,7 @@ export function TimelineTab({ c, activityOnly }) {
                 <span className={clsx('absolute -start-[13px] grid place-items-center size-6 rounded-full bg-surface ring-2 ring-line', color)}><Icon className="size-3.5" /></span>
                 <div className={clsx('flex flex-wrap items-center gap-2', past && 'opacity-70')}>
                   <span className="text-[12px] font-semibold text-ink-3 w-24">{date(m.date)}</span>
-                  <span className="font-semibold text-[13.5px]">{m.title}</span>
+                  <span className="font-semibold text-[13.5px]">{$t(m.title)}</span>
                   {m.status && <Badge value={m.status} />}
                 </div>
               </li>

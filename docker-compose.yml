@@ -1,0 +1,38 @@
+# Run Lumen with its own MySQL on any server that has Docker:
+#   1. copy server/.env.example to .env.production and fill it in (see DEPLOYMENT.md)
+#   2. docker compose up -d --build
+# Put a reverse proxy with HTTPS (Caddy, Nginx, or the host's load balancer) in front of port 4000.
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: marketing_platform
+      MYSQL_USER: mkt_app
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 10s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env.production
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: mysql://mkt_app:${DB_PASSWORD}@db:3306/marketing_platform
+    ports:
+      - "4000:4000"
+    volumes:
+      - uploads:/app/server/uploads
+
+volumes:
+  db-data:
+  uploads:

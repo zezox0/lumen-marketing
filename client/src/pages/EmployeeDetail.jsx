@@ -9,7 +9,7 @@ import { api, errorMessage } from '../lib/api';
 import { date, shortDate, ago, humanize } from '../lib/format';
 import { Card, CardHeader, Badge, Avatar, Button, PageSkeleton, ErrorState, EmptyState, StatCard, Progress, Toggle } from '../components/ui';
 import { EmployeeFormModal } from '../components/forms/entityForms';
-import { t as $t } from '../i18n';
+import { t as $t, getLang } from '../i18n';
 
 
 function PermissionsEditor({ u, onSaved }) {
@@ -33,16 +33,16 @@ function PermissionsEditor({ u, onSaved }) {
   };
   return (
     <Card>
-      <CardHeader icon={ShieldCheck} title={$t("Permissions")} subtitle={isAdminTarget ? $t("Administrators always have every permission.") : self ? $t("You cannot change your own permissions.") : `Role defaults for ${humanize(u.role.key)} are marked. Employees are read-only unless granted more.`}
+      <CardHeader icon={ShieldCheck} title={$t("Permissions")} subtitle={isAdminTarget ? $t("Administrators always have every permission.") : self ? $t("You cannot change your own permissions.") : $t('Role defaults for {role} are marked. Employees are read-only unless granted more.', { role: humanize(u.role.key) })}
         action={!isAdminTarget && !self && <Button size="sm" icon={Save} disabled={!dirty} loading={busy} onClick={save}>{$t("Save changes")}</Button>} />
       <div className="grid gap-5 md:grid-cols-2">
         {groups.map((g) => (
           <div key={g}>
-            <div className="eyebrow mb-2">{g}</div>
+            <div className="eyebrow mb-2">{$t(g)}</div>
             <div className="space-y-2.5">
               {catalog.permissions.filter((p) => p.group === g).map((p) => (
                 <div key={p.key} className="flex items-center justify-between gap-3">
-                  <Toggle checked={perms.has(p.key)} disabled={locked(p.key)} onChange={(v) => setPerms((s) => { const n = new Set(s); v ? n.add(p.key) : n.delete(p.key); return n; })} label={p.name} description={p.key} />
+                  <Toggle checked={perms.has(p.key)} disabled={locked(p.key)} onChange={(v) => setPerms((s) => { const n = new Set(s); v ? n.add(p.key) : n.delete(p.key); return n; })} label={p.name} description={getLang() === 'ar' ? undefined : p.key} />
                   <span className="flex items-center gap-1.5 shrink-0">
                     {defaults.has(p.key) && <span className="text-[10.5px] font-bold uppercase text-ink-3">{$t("default")}</span>}
                     {locked(p.key) && !isAdminTarget && !self && <Lock className="size-3.5 text-ink-3" />}

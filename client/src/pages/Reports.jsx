@@ -98,7 +98,7 @@ export default function Reports() {
             {!saved.data?.items.length ? <p className="text-[12.5px] text-ink-3">{$t("No saved reports.")}</p> : (
               <ul className="space-y-1">{saved.data.items.map((r) => (
                 <li key={r.id} className={clsx('flex items-center gap-1 rounded-lg ps-2 pe-1 py-1.5', viewSaved?.id === r.id ? 'bg-brand-soft' : 'hover:bg-surface-3')}>
-                  <button className="flex-1 min-w-0 text-start" onClick={() => setViewSaved(r)}><span className="block text-[13px] font-semibold truncate">{r.title}</span><span className="text-[11px] text-ink-3">{humanize(r.type)} · {ago(r.createdAt)}{r.clientVisible ? ' · shared' : ''}</span></button>
+                  <button className="flex-1 min-w-0 text-start" onClick={() => setViewSaved(r)}><span className="block text-[13px] font-semibold truncate">{r.title}</span><span className="text-[11px] text-ink-3">{$t((types?.items ?? []).find((x) => x.key === r.type)?.label ?? humanize(r.type))} · {ago(r.createdAt)}{r.clientVisible ? ` · ${$t('Shared')}` : ''}</span></button>
                   {isManager && r.clientId && <IconButton size="sm" icon={r.clientVisible ? Eye : EyeOff} label={r.clientVisible ? $t("Hide from client") : $t("Approve for client")} onClick={() => toggleClient(r)} />}
                   <IconButton size="sm" icon={Trash2} label={$t("Delete saved report")} onClick={() => confirm({ title: $t("Delete saved report?"), description: r.title, confirmLabel: $t("Delete"), onConfirm: async () => { await api.delete(`/reports/saved/${r.id}`); if (viewSaved?.id === r.id) setViewSaved(null); saved.reload(); } })} />
                 </li>
