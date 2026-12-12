@@ -6,7 +6,7 @@ const PROVIDERS = {
   anthropic: { create: createAnthropicProvider, describe: describeAnthropicError, defaultModel: ANTHROPIC_DEFAULT, label: 'Anthropic Claude' },
   openai: { create: createOpenAIProvider, describe: describeOpenAIError, defaultModel: OPENAI_DEFAULT, label: 'OpenAI' },
   // Gemini through Google's OpenAI-compatible endpoint: same code path, Google's URL and models.
-  gemini: { create: (o) => createOpenAIProvider({ ...o, baseURL: GEMINI_BASE_URL, defaultModel: GEMINI_DEFAULT_MODEL, name: 'gemini' }), describe: describeOpenAIError, defaultModel: GEMINI_DEFAULT_MODEL, label: 'Google Gemini' },
+  gemini: { create: (o) => createOpenAIProvider({ ...o, baseURL: GEMINI_BASE_URL, defaultModel: GEMINI_DEFAULT_MODEL, name: 'gemini', requestExtras: { reasoning_effort: process.env.AI_EFFORT === 'high' ? 'high' : 'low' } }), describe: describeOpenAIError, defaultModel: GEMINI_DEFAULT_MODEL, label: 'Google Gemini' },
 };
 
 let cached = null;

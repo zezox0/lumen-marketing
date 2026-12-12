@@ -99,6 +99,11 @@ async function companyName() {
   return s?.companyName ?? 'the company';
 }
 
+async function companyCurrency() {
+  const s = await prisma.companySettings.findUnique({ where: { id: 1 }, select: { currency: true } });
+  return s?.currency || 'USD';
+}
+
 async function respond(req, res, conversation, pageContext) {
   const provider = getProvider();
   const history = await prisma.aiMessage.findMany({ where: { conversationId: conversation.id, isError: false }, orderBy: { createdAt: 'desc' }, take: 30 });
@@ -111,7 +116,7 @@ async function respond(req, res, conversation, pageContext) {
   const tools = toolsFor(req.user);
   try {
     const result = await provider.chat({
-      system: systemPrompt({ user: req.user, company: await companyName(), pageContext: await describePage(req.user, pageContext) }),
+      system: systemPrompt({ user: req.user, company: await companyName(), currency: await companyCurrency(), pageContext: await describePage(req.user, pageContext) }),
       messages,
       tools,
       runTool: (name, input) => runTool(req.user, name, input),
@@ -169,7 +174,7 @@ r.post('/insights', aiLimiter, async (req, res) => {
   const provider = getProvider();
   try {
     const result = await provider.chat({
-      system: systemPrompt({ user: req.user, company: await companyName() }),
+      system: systemPrompt({ user: req.user, company: await companyName(), currency: await companyCurrency() }),
       messages: [{ role: 'user', content: 'Review my current marketing data using the tools and give me 4–6 short, prioritised insights for this week: what needs attention, risks (budget, deadlines, overdue tasks), and opportunities. One or two sentences each, as a bullet list, each starting with a bold label. Only state facts the tools returned.' }],
       tools: toolsFor(req.user),
       runTool: (name, input) => runTool(req.user, name, input),

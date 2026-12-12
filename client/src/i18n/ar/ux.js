@@ -31,4 +31,11 @@ export default {
   'Ends in {d} days at {p}% progress': 'تنتهي خلال {d} أيام والإنجاز {p}%',
   '{n} overdue tasks': 'مهام متأخرة: {n}',
   '— None —': '— بدون —',
+  'The AI provider’s daily free quota is used up. It resets tomorrow; enabling billing on the provider account removes the limit.': 'انتهت الحصة المجانية اليومية لمزود الذكاء الاصطناعي. تتجدد غدًا، وتفعيل الدفع في حساب المزود يلغي هذا الحد.',
+  'The AI provider is busy right now (high demand). Please try again in a minute.': 'مزود الذكاء الاصطناعي مشغول الآن بسبب الضغط. حاول مرة أخرى بعد دقيقة.',
+  'The AI provider is rate limiting requests. Please try again shortly.': 'مزود الذكاء الاصطناعي يحدّ من عدد الطلبات. حاول مرة أخرى بعد قليل.',
+  'The AI provider rejected the API key. Check AI_API_KEY.': 'مزود الذكاء الاصطناعي رفض مفتاح الـ API. راجع AI_API_KEY.',
+  'The configured AI model was not found. Check AI_MODEL.': 'نموذج الذكاء الاصطناعي المحدد غير موجود. راجع AI_MODEL.',
+  'Could not reach the AI provider.': 'تعذر الاتصال بمزود الذكاء الاصطناعي.',
+  'The AI provider returned an error. Please try again.': 'مزود الذكاء الاصطناعي أعاد خطأ. حاول مرة أخرى.',
 };

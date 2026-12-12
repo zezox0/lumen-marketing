@@ -8,7 +8,7 @@ import { api, streamPost, errorMessage } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Avatar, Spinner } from '../ui';
-import { t as $t } from '../../i18n';
+import { t as $t, tx } from '../../i18n';
 
 
 const TOOL_LABEL = {
@@ -46,7 +46,7 @@ function Message({ m, onRetry, isLast, user }) {
           {mine ? <p className="whitespace-pre-wrap text-[14px] leading-relaxed">{m.content}</p> : (
             <div className={clsx('prose-chat', m.isError && 'text-rose-700 dark:text-rose-300')}>
               {m.isError && <AlertTriangle className="size-4 inline me-1.5 -mt-0.5" />}
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ node, ...p }) => <a {...p} target="_blank" rel="noopener noreferrer" /> }}>{m.content || ' '}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ node, ...p }) => <a {...p} target="_blank" rel="noopener noreferrer" /> }}>{(m.isError ? tx(m.content) : m.content) || ' '}</ReactMarkdown>
               {m.streaming && <span className="inline-block w-1.5 h-4 bg-brand align-middle animate-pulse ms-0.5 rounded-sm" />}
             </div>
           )}

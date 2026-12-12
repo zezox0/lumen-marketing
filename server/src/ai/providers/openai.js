@@ -1,7 +1,8 @@
 import OpenAI from 'openai';
 
 export const DEFAULT_MODEL = 'gpt-5';
-export const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
+// An alias Google keeps on its current Flash model (fixed names like gemini-2.5-flash get retired for new keys).
+export const GEMINI_DEFAULT_MODEL = 'gemini-flash-lite-latest'; // ~3 s replies with tools; the full Flash took 1–2 min
 /** Google's OpenAI-compatible endpoint for Gemini (same Chat Completions API, a Gemini API key). */
 export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/';
 
@@ -9,7 +10,7 @@ export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta
  * Chat Completions with streamed text and function calling. Used for OpenAI and, through
  * Google's OpenAI-compatible endpoint, for Gemini (pass baseURL + its default model).
  */
-export function createOpenAIProvider({ apiKey, model, baseURL, defaultModel = DEFAULT_MODEL, name = 'openai' }) {
+export function createOpenAIProvider({ apiKey, model, baseURL, defaultModel = DEFAULT_MODEL, name = 'openai', requestExtras = {} }) {
   const client = new OpenAI({ apiKey, maxRetries: 2, ...(baseURL ? { baseURL } : {}) });
   const m = model || defaultModel;
 
@@ -21,7 +22,7 @@ export function createOpenAIProvider({ apiKey, model, baseURL, defaultModel = DE
 
     for (let turn = 0; turn < maxTurns; turn++) {
       const stream = await client.chat.completions.create(
-        { model: m, messages: convo, stream: true, ...(toolDefs.length ? { tools: toolDefs } : {}) },
+        { model: m, messages: convo, stream: true, ...requestExtras, ...(toolDefs.length ? { tools: toolDefs } : {}) },
         { signal },
       );
       const calls = [];
@@ -38,13 +39,15 @@ export function createOpenAIProvider({ apiKey, model, baseURL, defaultModel = DE
           if (tc.id) c.id = tc.id;
           if (tc.function?.name) c.name += tc.function.name;
           if (tc.function?.arguments) c.args += tc.function.arguments;
+          // Gemini 3+ thinking models attach a thought signature to each call; it must be sent back with it.
+          if (tc.extra_content) c.extra = { ...c.extra, ...tc.extra_content, google: { ...c.extra?.google, ...tc.extra_content.google } };
         }
         if (choice.finish_reason) finish = choice.finish_reason;
       }
       // Run tools whenever the model asked for any (Gemini can end such a turn with "stop", not "tool_calls").
       if (!calls.length || (finish && !['tool_calls', 'stop'].includes(finish))) break;
       calls.forEach((c, i) => { if (!c.id) c.id = `call_${turn}_${i}`; });
-      convo.push({ role: 'assistant', content: turnText || null, tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args || '{}' } })) });
+      convo.push({ role: 'assistant', content: turnText || null, tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args || '{}' }, ...(c.extra ? { extra_content: c.extra } : {}) })) });
       for (const c of calls) {
         let input = {};
         try { input = JSON.parse(c.args || '{}'); } catch { /* invalid JSON → empty input */ }
@@ -71,7 +74,12 @@ export function describeOpenAIError(err) {
   if (err instanceof OpenAI.RateLimitError && (err.code === 'insufficient_quota' || err.code === 'credit_balance_exhausted' || err.error?.type === 'insufficient_quota')) {
     return 'The AI provider account has no credit left. Add credit in the provider billing settings.';
   }
+  // Gemini free tier: a per-day request cap per model ("…per day…", "free_tier") — not a short wait.
+  if (err instanceof OpenAI.RateLimitError && /per ?day|free_tier|PerDay/i.test(`${err.message} ${JSON.stringify(err.error ?? '')}`)) {
+    return 'The AI provider’s daily free quota is used up. It resets tomorrow; enabling billing on the provider account removes the limit.';
+  }
   if (err instanceof OpenAI.RateLimitError) return 'The AI provider is rate limiting requests. Please try again shortly.';
+  if (err instanceof OpenAI.InternalServerError && err.status === 503) return 'The AI provider is busy right now (high demand). Please try again in a minute.';
   if (err instanceof OpenAI.APIConnectionError) return 'Could not reach the AI provider.';
   if (err instanceof OpenAI.APIError) return 'The AI provider returned an error. Please try again.';
   return null;
