@@ -1,11 +1,17 @@
 import OpenAI from 'openai';
 
 export const DEFAULT_MODEL = 'gpt-5';
+export const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
+/** Google's OpenAI-compatible endpoint for Gemini (same Chat Completions API, a Gemini API key). */
+export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/';
 
-/** OpenAI Chat Completions with streamed text and function calling. */
-export function createOpenAIProvider({ apiKey, model }) {
-  const client = new OpenAI({ apiKey, maxRetries: 2 });
-  const m = model || DEFAULT_MODEL;
+/**
+ * Chat Completions with streamed text and function calling. Used for OpenAI and, through
+ * Google's OpenAI-compatible endpoint, for Gemini (pass baseURL + its default model).
+ */
+export function createOpenAIProvider({ apiKey, model, baseURL, defaultModel = DEFAULT_MODEL, name = 'openai' }) {
+  const client = new OpenAI({ apiKey, maxRetries: 2, ...(baseURL ? { baseURL } : {}) });
+  const m = model || defaultModel;
 
   async function chat({ system, messages, tools, runTool, onText, onTool, signal, maxTurns = 8 }) {
     const convo = [{ role: 'system', content: system }, ...messages.map((x) => ({ role: x.role, content: x.content }))];
@@ -27,14 +33,17 @@ export function createOpenAIProvider({ apiKey, model }) {
         const d = choice.delta ?? {};
         if (d.content) { turnText += d.content; text += d.content; onText?.(d.content); }
         for (const tc of d.tool_calls ?? []) {
-          const c = (calls[tc.index] ??= { id: '', name: '', args: '' });
+          // Gemini may send each call whole and without an index; OpenAI streams pieces by index.
+          const c = (calls[tc.index ?? calls.length] ??= { id: '', name: '', args: '' });
           if (tc.id) c.id = tc.id;
           if (tc.function?.name) c.name += tc.function.name;
           if (tc.function?.arguments) c.args += tc.function.arguments;
         }
         if (choice.finish_reason) finish = choice.finish_reason;
       }
-      if (finish !== 'tool_calls' || !calls.length) break;
+      // Run tools whenever the model asked for any (Gemini can end such a turn with "stop", not "tool_calls").
+      if (!calls.length || (finish && !['tool_calls', 'stop'].includes(finish))) break;
+      calls.forEach((c, i) => { if (!c.id) c.id = `call_${turn}_${i}`; });
       convo.push({ role: 'assistant', content: turnText || null, tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args || '{}' } })) });
       for (const c of calls) {
         let input = {};
@@ -49,11 +58,15 @@ export function createOpenAIProvider({ apiKey, model }) {
     return { text, toolLog, model: m };
   }
 
-  return { name: 'openai', model: m, chat };
+  return { name, model: m, chat };
 }
 
 export function describeOpenAIError(err) {
   if (err instanceof OpenAI.AuthenticationError) return 'The AI provider rejected the API key. Check AI_API_KEY.';
+  // Gemini answers a bad key with 400 "API key not valid" or 403, not 401.
+  if ((err instanceof OpenAI.BadRequestError || err instanceof OpenAI.PermissionDeniedError) && /api[ _-]?key/i.test(`${err.message} ${JSON.stringify(err.error ?? '')}`)) {
+    return 'The AI provider rejected the API key. Check AI_API_KEY.';
+  }
   if (err instanceof OpenAI.NotFoundError) return 'The configured AI model was not found. Check AI_MODEL.';
   if (err instanceof OpenAI.RateLimitError && (err.code === 'insufficient_quota' || err.code === 'credit_balance_exhausted' || err.error?.type === 'insufficient_quota')) {
     return 'The AI provider account has no credit left. Add credit in the provider billing settings.';

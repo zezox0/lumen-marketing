@@ -17,7 +17,7 @@ const schema = z.object({
   ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i, 'ENCRYPTION_KEY must be 64 hex chars (32 bytes)'),
   UPLOAD_DIR: z.string().default('uploads'),
   MAX_UPLOAD_MB: z.coerce.number().min(1).max(100).default(15),
-  AI_PROVIDER: z.enum(['anthropic', 'openai', '']).default('anthropic'),
+  AI_PROVIDER: z.enum(['anthropic', 'openai', 'gemini', '']).default('anthropic'),
   AI_API_KEY: z.string().default(''),
   AI_MODEL: z.string().default(''),
   GOOGLE_OAUTH_CLIENT_ID: z.string().default(''),
