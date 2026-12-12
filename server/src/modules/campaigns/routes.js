@@ -1,0 +1,22 @@
+import { Router } from 'express';
+import { requirePermission, requireStaff } from '../../middleware/auth.js';
+import { diskUpload, verifyUploads } from '../../middleware/upload.js';
+import * as c from './controller.js';
+
+const r = Router();
+r.get('/', requirePermission('view_campaigns'), c.list);
+r.post('/', requireStaff, requirePermission('create_campaigns'), c.create);
+r.get('/:id', requirePermission('view_campaigns'), c.detail);
+r.patch('/:id', requireStaff, requirePermission('edit_campaigns'), c.update);
+r.delete('/:id', requireStaff, requirePermission('delete_campaigns'), c.remove);
+r.post('/:id/duplicate', requireStaff, requirePermission('create_campaigns'), c.duplicate);
+r.put('/:id/assignments', requireStaff, requirePermission('assign_campaigns'), c.setAssignments);
+r.put('/:id/audiences', requireStaff, requirePermission('edit_campaigns', 'view_audiences'), c.setAudiences);
+r.get('/:id/timeline', requirePermission('view_campaigns'), c.timeline);
+r.get('/:id/performance', requirePermission('view_campaigns'), c.performance);
+r.post('/:id/metrics', requireStaff, requirePermission('edit_campaigns'), c.upsertMetric);
+r.delete('/:id/metrics/:metricId', requireStaff, requirePermission('edit_campaigns'), c.deleteMetric);
+r.post('/:id/attachments', requireStaff, requirePermission('edit_campaigns'), diskUpload('documents').array('files', 10), verifyUploads, c.uploadAttachments);
+r.get('/:id/attachments/:attachmentId', requireStaff, requirePermission('view_campaigns'), c.downloadAttachment);
+r.delete('/:id/attachments/:attachmentId', requireStaff, requirePermission('edit_campaigns'), c.deleteAttachment);
+export default r;

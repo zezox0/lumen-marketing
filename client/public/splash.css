@@ -1,0 +1,45 @@
+/* Branded loading screen. Loaded from index.html so it paints before any JavaScript runs;
+   the React <FullScreenLoader> reuses the same classes, so the hand-over is seamless. */
+.ls {
+  position: fixed; inset: 0; z-index: 9999;
+  display: grid; place-items: center;
+  background:
+    radial-gradient(60rem 40rem at 85% -10%, rgba(91, 91, 214, 0.14), transparent 60%),
+    radial-gradient(50rem 36rem at 0% 110%, rgba(20, 184, 166, 0.12), transparent 60%),
+    #f7f7fb;
+  font-family: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+}
+.dark .ls {
+  background:
+    radial-gradient(60rem 40rem at 85% -10%, rgba(91, 91, 214, 0.22), transparent 60%),
+    radial-gradient(50rem 36rem at 0% 110%, rgba(20, 184, 166, 0.16), transparent 60%),
+    #0c0d19;
+}
+.ls-box { display: flex; flex-direction: column; align-items: center; gap: 18px; animation: ls-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.ls-mark { position: relative; width: 72px; height: 72px; animation: ls-float 2.4s ease-in-out infinite; }
+.ls-mark img { position: relative; z-index: 1; width: 72px; height: 72px; border-radius: 20px; box-shadow: 0 18px 40px -12px rgba(91, 91, 214, 0.55); }
+.ls-ring { position: absolute; inset: 0; border-radius: 22px; border: 2px solid rgba(91, 91, 214, 0.45); animation: ls-ring 2s cubic-bezier(0.2, 0.7, 0.2, 1) infinite; }
+.ls-ring + .ls-ring { border-color: rgba(20, 184, 166, 0.45); animation-delay: 1s; }
+.ls-name { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: #1a1b2e; }
+.dark .ls-name { color: #f2f2fb; }
+.ls-tag { margin-top: -12px; font-size: 13px; font-weight: 500; color: #6b6f85; }
+.dark .ls-tag { color: #9a9db7; }
+.ls-bar { position: relative; width: 168px; height: 4px; border-radius: 999px; overflow: hidden; background: rgba(91, 91, 214, 0.14); }
+.ls-bar::after {
+  content: ''; position: absolute; inset: 0; width: 45%; border-radius: inherit;
+  background: linear-gradient(90deg, #5b5bd6, #14b8a6);
+  animation: ls-sweep 1.15s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+[dir='rtl'] .ls-bar::after { animation-name: ls-sweep-rtl; }
+
+@keyframes ls-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes ls-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes ls-ring { from { transform: scale(0.9); opacity: 0.9; } to { transform: scale(1.75); opacity: 0; } }
+@keyframes ls-sweep { from { transform: translateX(-110%); } to { transform: translateX(240%); } }
+@keyframes ls-sweep-rtl { from { transform: translateX(110%); } to { transform: translateX(-240%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ls-box, .ls-mark, .ls-ring, .ls-bar::after { animation: none !important; }
+  .ls-ring { display: none; }
+  .ls-bar::after { width: 100%; opacity: 0.6; }
+}

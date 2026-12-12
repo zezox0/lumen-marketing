@@ -1,0 +1,20 @@
+import { Router } from 'express';
+import { requireAuth } from '../../middleware/auth.js';
+import { loginLimiter, accountLimiter, otpLimiter } from '../../middleware/security.js';
+import * as c from './controller.js';
+import * as otp from './otp.js';
+
+const r = Router();
+r.post('/login', loginLimiter, c.login);
+r.post('/logout', c.logout);
+r.get('/me', c.me);
+r.get('/public', c.publicInfo);
+r.post('/register', accountLimiter, c.register);
+r.post('/forgot-password', accountLimiter, otp.forgotPassword);
+r.post('/verify-otp', otpLimiter, otp.verifyOtp);
+r.post('/reset-password', loginLimiter, c.resetPassword);
+r.post('/change-password', requireAuth, c.changePassword);
+r.patch('/profile', requireAuth, c.updateProfile);
+r.get('/sessions', requireAuth, c.listSessions);
+r.delete('/sessions/:id', requireAuth, c.revokeSession);
+export default r;
