@@ -126,6 +126,8 @@ Status is `CONNECTED` **only** after the provider's API accepted the credentials
 
 **WhatsApp Business (Cloud API)** — System‑user token with `whatsapp_business_messaging` + `whatsapp_business_management`, phone number ID, WABA ID, app secret and a verify token. *Connect* verifies the phone number via the Graph API. Messages are sent only from the Integrations page, using approved templates, after an explicit confirmation dialog (`confirm: true` is required by the API). Webhook: `GET/POST {APP_URL}/api/webhooks/whatsapp` (verify token handshake + `X-Hub-Signature-256` HMAC check) stores inbound messages and delivery statuses. No unofficial automation is used.
 
+**Setup:** step-by-step (Arabic) in `INTEGRATIONS-SETUP.md`; `server/set-integrations.ps1` saves the credentials with secrets typed hidden.
+
 New providers go in `server/src/integrations/providers/` and the `CATALOG` in `server/src/integrations/index.js`.
 
 ---
