@@ -37,6 +37,7 @@ switch ($choice) {
   '2' {
     $values.META_APP_ID = Read-Visible 'Meta App ID (digits)'
     $values.META_APP_SECRET = Read-Hidden 'Meta App Secret'
+    $values.META_LOGIN_CONFIG_ID = ((Read-Visible 'Facebook Login for Business Configuration ID (digits; press Enter if your app uses classic Facebook Login)') -replace '[^0-9]', '')
     $note = 'In the Meta app, Facebook Login > Settings > Valid OAuth Redirect URIs must include: http://localhost:4000/api/integrations/oauth/meta/callback'
   }
   '3' {
@@ -52,7 +53,7 @@ switch ($choice) {
   }
 }
 
-$empty = @($values.Keys | Where-Object { -not $values[$_] -and $_ -ne 'GOOGLE_ADS_LOGIN_CUSTOMER_ID' })
+$empty = @($values.Keys | Where-Object { -not $values[$_] -and $_ -notin 'GOOGLE_ADS_LOGIN_CUSTOMER_ID', 'META_LOGIN_CONFIG_ID' })
 if ($empty.Count) { Write-Host "Missing: $($empty -join ', '). Nothing changed." -ForegroundColor Yellow; exit 1 }
 
 $lines = @(Get-Content -LiteralPath $envPath)

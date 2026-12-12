@@ -19,7 +19,9 @@ export const meta = {
   missingEnv: () => ['META_APP_ID', 'META_APP_SECRET'].filter((k) => !env[k]),
 
   authUrl(state) {
-    const p = new URLSearchParams({ client_id: env.META_APP_ID, redirect_uri: redirectUri(), state, response_type: 'code', scope: SCOPES.join(',') });
+    // Business apps use Facebook Login for Business: a Configuration ID (set up in the app) instead of a scope list.
+    const access = env.META_LOGIN_CONFIG_ID ? { config_id: env.META_LOGIN_CONFIG_ID } : { scope: SCOPES.join(',') };
+    const p = new URLSearchParams({ client_id: env.META_APP_ID, redirect_uri: redirectUri(), state, response_type: 'code', ...access });
     return `https://www.facebook.com/${env.META_GRAPH_VERSION}/dialog/oauth?${p}`;
   },
 

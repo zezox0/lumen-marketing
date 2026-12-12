@@ -52,8 +52,12 @@
    ```
    http://localhost:4000/api/integrations/oauth/meta/callback
    ```
-4. **المفاتيح:** من **App settings ← Basic** انسخ الـ **App ID** والـ **App Secret**.
-5. **احفظهم:** شغّل السكريبت واختار **2**.
+4. **الـ Configuration:** من **Facebook Login for Business ← Configurations ← Create configuration**:
+   - النوع: **User access token**.
+   - اختار الصلاحيات دي: `ads_read`، `business_management`، `pages_show_list`، `pages_read_engagement`، `read_insights`، `instagram_basic`، `instagram_manage_insights`.
+   - احفظ وانسخ الـ **Configuration ID**، وده رقم.
+5. **المفاتيح:** من **App settings ← Basic** انسخ الـ **App ID** والـ **App Secret**.
+6. **احفظهم:** شغّل السكريبت واختار **2**. هيطلب الـ App ID والـ App Secret والـ Configuration ID.
 
 **مهم:** وهو في وضع **Development** التطبيق بيشتغل مع صفحاتك وحساباتك إنت بس، وأي حد له دور في التطبيق. ده كفاية للمناقشة. أما عشان شركة تانية تربط حساباتها، لازم **App Review** من Meta على الصلاحيات دي:
 - `ads_read`

@@ -28,6 +28,8 @@ const schema = z.object({
   META_APP_ID: z.string().default(''),
   META_APP_SECRET: z.string().default(''),
   META_GRAPH_VERSION: z.string().default('v23.0'),
+  // Facebook Login for Business (Business-type apps): the login Configuration ID; replaces the scope list.
+  META_LOGIN_CONFIG_ID: z.string().regex(/^\d*$/, 'digits only').default(''),
   WHATSAPP_ACCESS_TOKEN: z.string().default(''),
   WHATSAPP_PHONE_NUMBER_ID: z.string().default(''),
   WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().default(''),
