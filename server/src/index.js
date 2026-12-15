@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { prisma } from './db/prisma.js';
 import { aiStatus } from './ai/index.js';
 import { mailConfigured, verifyMailer } from './services/mail/mailer.js';
+import { maybeSendWeekly } from './services/weekly.js';
 
 const app = createApp();
 
@@ -23,7 +24,10 @@ const cleanup = async () => {
     // Kept a day so the hourly send cap and the audit trail still see them.
     prisma.passwordResetOtp.deleteMany({ where: { createdAt: { lt: new Date(now - 24 * 3600 * 1000) } } }),
     prisma.oAuthState.deleteMany({ where: { expiresAt: { lt: now } } }),
+    prisma.loginChallenge.deleteMany({ where: { createdAt: { lt: new Date(now - 24 * 3600 * 1000) } } }),
   ]).catch((e) => console.error('cleanup failed', e.message));
+  // Sunday weekly summary for admins and managers (sends at most once a week).
+  await maybeSendWeekly().catch((e) => console.error('weekly summary failed', e.message));
 };
 cleanup();
 setInterval(cleanup, 3600 * 1000).unref();

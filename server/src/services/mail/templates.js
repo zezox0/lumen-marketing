@@ -173,3 +173,120 @@ export function budgetAlertEmail({ name, campaign, state, utilization, budget, s
   const text = [c.title(state), '', c.hello(name), '', c.body(state, campaign, pct), '', `${c.budget}: ${fmt(budget)}`, `${c.spent}: ${fmt(spent)}`, `${c.left}: ${fmt(remaining)}`, '', `${c.cta}: ${link}`, '', `— ${appName}`].join('\n');
   return { subject: c.subject(state, campaign), html, text };
 }
+
+const WEEKLY_COPY = {
+  en: {
+    subject: (app) => `Your weekly ${app} summary`,
+    title: 'Your week in marketing',
+    hello: (n) => `Hi ${n},`,
+    intro: (from, to) => `Here is what happened between ${from} and ${to}.`,
+    spent: 'Spent this week', vsPrev: (d) => (d === null ? 'no spending last week' : `${d >= 0 ? '+' : ''}${d}% vs last week`),
+    active: 'Active campaigns', done: 'Tasks completed', overdue: 'Overdue tasks', created: 'New campaigns',
+    top: 'Most spending', attention: 'Needs attention', none: 'Nothing needs attention right now.',
+    advice: 'Recommendations for next week', aiNote: 'Written by the AI assistant from the figures above.',
+    cta: 'Open the dashboard',
+    why: (app) => `You receive this summary every Sunday because you manage ${app}. You can turn it off in Settings → Notifications.`,
+  },
+  ar: {
+    subject: (app) => `ملخصك الأسبوعي من ${app}`,
+    title: 'أسبوعك التسويقي',
+    hello: (n) => `مرحبًا ${n}،`,
+    intro: (from, to) => `هذا ما حدث بين ${from} و${to}.`,
+    spent: 'المصروف هذا الأسبوع', vsPrev: (d) => (d === null ? 'لا مصروفات الأسبوع الماضي' : `${d >= 0 ? '+' : ''}${d}% عن الأسبوع الماضي`),
+    active: 'حملات نشطة', done: 'مهام مكتملة', overdue: 'مهام متأخرة', created: 'حملات جديدة',
+    top: 'الأعلى صرفًا', attention: 'تحتاج متابعة', none: 'لا توجد حملات تحتاج متابعة الآن.',
+    advice: 'توصيات للأسبوع القادم', aiNote: 'كتبها المساعد الذكي من الأرقام السابقة.',
+    cta: 'افتح لوحة التحكم',
+    why: (app) => `يصلك هذا الملخص كل أحد لأنك تدير ${app}. يمكنك إيقافه من الإعدادات ← الإشعارات.`,
+  },
+};
+
+/** Attention reasons come from insights.js in English; translate the known patterns for Arabic emails. */
+const AR_REASONS = [
+  [/^Over budget by (.+)$/, (m) => `تجاوز الميزانية بمبلغ ${m[1]}`],
+  [/^(\d+)% of budget used$/, (m) => `استُخدم ${m[1]}% من الميزانية`],
+  [/^Past end date but still active$/, () => 'انتهى موعدها وما زالت نشطة'],
+  [/^Start date passed but not yet active$/, () => 'فات موعد بدئها ولم تبدأ بعد'],
+  [/^Progress (\d+)% vs (\d+)% of timeline elapsed$/, (m) => `الإنجاز ${m[1]}% بينما مضى ${m[2]}% من المدة`],
+  [/^Ends in (\d+) days at (\d+)% progress$/, (m) => `تنتهي خلال ${m[1]} أيام والإنجاز ${m[2]}%`],
+  [/^(\d+) overdue tasks?$/, (m) => `مهام متأخرة: ${m[1]}`],
+];
+const reasonText = (r, lang) => {
+  if (lang !== 'ar') return r;
+  for (const [re, f] of AR_REASONS) { const m = re.exec(r); if (m) return f(m); }
+  return r;
+};
+
+/** "- **Label** text" bullets from the AI → safe HTML list items. */
+const adviceHtml = (text) => text.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean)
+  .map((l) => `<li style="margin:0 0 8px">${esc(l).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</li>`).join('');
+
+/** Sunday summary for admins and managers: the week's figures, what needs attention and AI advice. */
+export function weeklySummaryEmail({ name, facts, advice, link, appName, lang = 'en' }) {
+  const c = WEEKLY_COPY[lang] ?? WEEKLY_COPY.en;
+  const rtl = lang === 'ar';
+  const dir = rtl ? 'rtl' : 'ltr';
+  const align = rtl ? 'right' : 'left';
+  const app = esc(appName);
+  const first = esc(String(name ?? '').split(' ')[0] || name);
+  const AR_SYMBOL = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق' };
+  const fmt = (n) => (rtl && AR_SYMBOL[facts.currency]
+    ? `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(n)} ${AR_SYMBOL[facts.currency]}`
+    : new Intl.NumberFormat('en-US', { style: 'currency', currency: facts.currency, maximumFractionDigits: 0 }).format(n));
+  const day = (d) => new Intl.DateTimeFormat(rtl ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long' }).format(d);
+  const delta = facts.spentPrev > 0 ? Math.round(((facts.spent - facts.spentPrev) / facts.spentPrev) * 100) : null;
+  const F = "'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const cell = (label, value, sub = '') => `<td width="50%" style="padding:12px 10px;text-align:center;border:1px solid #eceef5;border-radius:10px;vertical-align:top"><div style="font-size:12px;color:${MUTED}">${esc(label)}</div><div style="font:700 19px ${F};color:${INK};margin-top:4px" dir="ltr">${esc(value)}</div>${sub ? `<div style="font-size:11.5px;color:${MUTED};margin-top:2px">${esc(sub)}</div>` : ''}</td>`;
+  const h2 = (t) => `<h2 style="margin:22px 0 10px;font:800 15px ${F};color:${INK}">${esc(t)}</h2>`;
+  const top = facts.topSpend.length
+    ? `${h2(c.top)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${dir}">${facts.topSpend.map((t) => `<tr><td style="padding:7px 0;border-bottom:1px solid #f0f1f6;font-size:14px;color:${INK}">${esc(t.campaign)}</td><td style="padding:7px 0;border-bottom:1px solid #f0f1f6;font-size:14px;font-weight:700;text-align:${rtl ? 'left' : 'right'}" dir="ltr">${esc(fmt(t.amount))}</td></tr>`).join('')}</table>`
+    : '';
+  const attention = `${h2(c.attention)}${facts.attention.length
+    ? `<ul style="margin:0;padding-${rtl ? 'right' : 'left'}:18px;font-size:14px;line-height:1.55;color:#3b3e55">${facts.attention.map((a) => `<li style="margin:0 0 6px"><b style="color:${INK}">${esc(a.name)}</b> — ${esc(a.reasons.map((r) => reasonText(r, lang)).join(rtl ? '، ' : ', '))}</li>`).join('')}</ul>`
+    : `<p style="margin:0;font-size:14px;color:${MUTED}">${esc(c.none)}</p>`}`;
+  const adviceBlock = advice
+    ? `${h2(c.advice)}<div style="background:#f5f5fe;border:1px solid #e3e3fa;border-radius:12px;padding:14px 16px"><ul style="margin:0;padding-${rtl ? 'right' : 'left'}:18px;font-size:14px;line-height:1.6;color:#2f3150">${adviceHtml(advice)}</ul><div style="margin-top:6px;font-size:11.5px;color:${MUTED}">✦ ${esc(c.aiNote)}</div></div>`
+    : '';
+
+  const html = `<!DOCTYPE html>
+<html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(c.title)}</title></head>
+<body style="margin:0;padding:0;background:#f4f5fa">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fa;padding:32px 12px"><tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e6e7f0" dir="${dir}">
+    <tr><td style="background:#14152b;background-image:linear-gradient(135deg,#1b1c3a 0%,#2b2a6b 60%,#1d4e57 100%);padding:28px 32px;text-align:${align}">
+      <table role="presentation" cellpadding="0" cellspacing="0" dir="${dir}"><tr>
+        <td style="width:40px;height:40px"><img src="cid:lumen-logo" width="40" height="40" alt="Lumen" style="display:block;width:40px;height:40px;border:0;border-radius:11px"></td>
+        <td style="padding-${rtl ? 'right' : 'left'}:12px;color:#ffffff;font:800 18px ${F}">${app}</td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="padding:28px 32px 8px;text-align:${align};font-family:${F};color:${INK}">
+      <h1 style="margin:0 0 12px;font-size:22px;font-weight:800">${esc(c.title)}</h1>
+      <p style="margin:0 0 6px;font-size:15px;line-height:1.6">${c.hello(first)}</p>
+      <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#3b3e55">${esc(c.intro(day(facts.from), day(facts.to)))}</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="6" dir="${dir}">
+        <tr>${cell(c.spent, fmt(facts.spent), c.vsPrev(delta))}${cell(c.active, String(facts.activeCampaigns), `${c.created}: ${facts.newCampaigns}`)}</tr>
+        <tr>${cell(c.done, String(facts.tasksCompleted))}${cell(c.overdue, String(facts.overdueTasks))}</tr>
+      </table>
+      ${top}
+      ${attention}
+      ${adviceBlock}
+    </td></tr>
+    <tr><td align="center" style="padding:22px 32px 30px">
+      <a href="${esc(link)}" style="display:inline-block;padding:12px 22px;border-radius:12px;background:#5b5bd6;color:#ffffff;text-decoration:none;font:700 14px ${F}">${esc(c.cta)}</a>
+    </td></tr>
+    <tr><td style="border-top:1px solid #eceef5;padding:18px 32px;text-align:center;font-family:${F};font-size:12px;color:#9a9db0">
+      ${esc(c.why(appName))}<br>© ${new Date().getFullYear()} ${app}
+    </td></tr>
+  </table>
+</td></tr></table>
+</body></html>`;
+
+  const text = [
+    c.title, '', c.hello(name), c.intro(day(facts.from), day(facts.to)), '',
+    `${c.spent}: ${fmt(facts.spent)} (${c.vsPrev(delta)})`, `${c.active}: ${facts.activeCampaigns}`, `${c.done}: ${facts.tasksCompleted}`, `${c.overdue}: ${facts.overdueTasks}`, '',
+    c.attention + ':', ...(facts.attention.length ? facts.attention.map((a) => `- ${a.name}: ${a.reasons.map((r) => reasonText(r, lang)).join(', ')}`) : [c.none]),
+    ...(advice ? ['', c.advice + ':', advice.replace(/\*\*/g, '')] : []),
+    '', `${c.cta}: ${link}`, '', `— ${appName}`,
+  ].join('\n');
+  return { subject: c.subject(appName), html, text };
+}

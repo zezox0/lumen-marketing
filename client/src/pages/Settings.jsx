@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Languages, User, ShieldCheck, Bell, Palette, Building2, Server, Database, Sun, Moon, Monitor, Upload, Trash2, LogOut, Laptop, CheckCircle2, XCircle, KeyRound } from 'lucide-react';
+import { Languages, User, ShieldCheck, Bell, Palette, Building2, Server, Database, Sun, Moon, Monitor, Upload, Trash2, LogOut, Laptop, CheckCircle2, XCircle, KeyRound, Mail, RotateCcw } from 'lucide-react';
 import clsx from 'clsx';
 import { useApi } from '../hooks/useApi';
 import { useAuth } from '../context/AuthContext';
@@ -148,17 +148,37 @@ function AppearanceTab() {
   );
 }
 
-const NOTIFS = [['assignment', 'Campaign assignments', 'When you are added to a campaign'], ['task', 'Tasks', 'New tasks, reassignments and completions'], ['budget', 'Budget alerts', 'Campaigns nearing or exceeding budget (managers)'], ['content', 'Content', 'Content assigned to you']];
+const NOTIFS = [['assignment', 'Campaign assignments', 'When you are added to a campaign'], ['task', 'Tasks', 'New tasks, reassignments and completions'], ['budget', 'Budget alerts', 'Campaigns nearing or exceeding budget (managers)'], ['content', 'Content', 'Content assigned to you'], ['weekly_summary', 'Weekly summary', 'Every Sunday: the week in numbers, what needs attention and AI recommendations, by email and here (managers)']];
+/** Managers can get this week's summary by email right away instead of waiting for Sunday. */
+function WeeklySummaryNow() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    try { await api.post('/weekly-summary/send-me'); toast.success($t('Summary sent'), $t('Check your email inbox.')); }
+    catch (e) { toast.error($t('Could not send the summary'), errorMessage(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Section title={$t('Weekly summary')} icon={Mail} subtitle={$t('Sent automatically every Sunday morning to administrators and managers. You can also get this week’s summary now.')}>
+      <Button variant="secondary" icon={Mail} loading={busy} onClick={send}>{$t('Email me this week’s summary')}</Button>
+    </Section>
+  );
+}
+
 function NotificationsTab() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, isManager } = useAuth();
   const toast = useToast();
   const [prefs, setPrefs] = useState(() => Object.fromEntries(NOTIFS.map(([k]) => [k, user.notificationPrefs?.[k] !== false])));
   const save = async () => { try { await api.patch('/auth/profile', { notificationPrefs: prefs }); refresh(); toast.success($t("Notification preferences saved")); } catch (e) { toast.error($t("Failed"), errorMessage(e)); } };
+  const shown = NOTIFS.filter(([k]) => k !== 'weekly_summary' || isManager);
   return (
+    <div className="space-y-4">
     <Section title={$t("In-app notifications")} icon={Bell} subtitle={$t("Choose which events appear in your notification bell.")}>
-      <div className="space-y-4 max-w-xl">{NOTIFS.map(([k, l, d]) => <Toggle key={k} checked={prefs[k]} onChange={(v) => setPrefs({ ...prefs, [k]: v })} label={$t(l)} description={$t(d)} />)}</div>
+      <div className="space-y-4 max-w-xl">{shown.map(([k, l, d]) => <Toggle key={k} checked={prefs[k]} onChange={(v) => setPrefs({ ...prefs, [k]: v })} label={$t(l)} description={$t(d)} />)}</div>
       <Button className="mt-5" onClick={save}>{$t("Save preferences")}</Button>
     </Section>
+    {isManager && <WeeklySummaryNow />}
+    </div>
   );
 }
 
@@ -196,6 +216,34 @@ function CompanyTab() {
   );
 }
 
+/** Admins in demo mode: put the demo workspace back the way it was, e.g. right before a presentation. */
+function DemoResetSection() {
+  const toast = useToast();
+  const status = useApi('/demo/status');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [errs, setErrs] = useState({});
+  const [busy, setBusy] = useState(false);
+  if (!status.data?.available) return null;
+  const run = async () => {
+    setBusy(true); setErrs({});
+    try {
+      const { data } = await api.post('/demo/reset', { password, confirm });
+      toast.success($t('Demo data restored'), $t('{c} campaigns and {k} clients are back.', { c: data.campaigns, k: data.clients }));
+      setTimeout(() => window.location.reload(), 900);
+    } catch (e) { setErrs(fieldErrors(e)); toast.error($t('Could not restore the demo data'), errorMessage(e)); setBusy(false); }
+  };
+  return (
+    <Section title={$t('Restore demo data')} icon={RotateCcw} subtitle={$t('Deletes all campaigns, clients, audiences, tasks, content and non-admin accounts, then recreates the original demo workspace. Admin accounts, company settings and integrations are kept. Use it before a presentation.')}>
+      <div className="grid gap-3 sm:grid-cols-2 max-w-xl">
+        <Field label={$t('Current password')} error={errs.password}><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Field label={$t('Type RESET to confirm')} error={errs.confirm}><Input dir="ltr" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="RESET" /></Field>
+      </div>
+      <Button className="mt-4" variant="danger" icon={RotateCcw} loading={busy} disabled={!password || confirm !== 'RESET'} onClick={run}>{busy ? $t('Restoring… this takes a few seconds') : $t('Restore demo data')}</Button>
+    </Section>
+  );
+}
+
 function SystemTab() {
   const { isManager } = useAuth();
   const { data, loading } = useApi('/settings/system-status');
@@ -219,6 +267,7 @@ function SystemTab() {
           </div>
         </Section>
       )}
+      <DemoResetSection />
     </div>
   );
 }

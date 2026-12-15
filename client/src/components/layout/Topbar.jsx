@@ -113,7 +113,7 @@ function Notifications() {
               <button key={n.id} onClick={() => openItem(n)} className={clsx('w-full text-start px-4 py-3 border-b border-line last:border-0 hover:bg-surface-2 flex gap-3', !n.readAt && 'bg-brand-soft/40')}>
                 <span className={clsx('mt-1.5 size-2 rounded-full shrink-0', n.readAt ? 'bg-transparent' : 'bg-brand')} />
                 <span className="min-w-0">
-                  <span className="block text-[13px] font-semibold text-ink">{n.title}</span>
+                  <span className="block text-[13px] font-semibold text-ink">{$t(n.title)}</span>
                   {n.body && <span className="block text-[12.5px] text-ink-2 truncate">{n.body}</span>}
                   <span className="block text-[11.5px] text-ink-3 mt-0.5">{ago(n.createdAt)}</span>
                 </span>

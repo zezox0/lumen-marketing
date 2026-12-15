@@ -26,6 +26,8 @@ import ioRoutes from './modules/io/routes.js';
 import aiRoutes from './modules/ai/routes.js';
 import portalRoutes from './modules/portal/routes.js';
 import { integrationsRouter, webhooksRouter } from './modules/integrations/routes.js';
+import weeklyRoutes from './modules/weekly/routes.js';
+import demoRoutes from './modules/demo/routes.js';
 import { searchRouter, notificationsRouter, activityRouter, settingsRouter } from './modules/system/routes.js';
 
 export function createApp() {
@@ -94,6 +96,8 @@ export function createApp() {
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/activity', activityRouter);
   app.use('/api/settings', settingsRouter);
+  app.use('/api/weekly-summary', weeklyRoutes);
+  app.use('/api/demo', demoRoutes);
   app.use('/api', notFoundHandler);
 
   // In production, serve the built SPA from client/dist.
