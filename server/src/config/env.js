@@ -30,11 +30,6 @@ const schema = z.object({
   META_GRAPH_VERSION: z.string().default('v23.0'),
   // Facebook Login for Business (Business-type apps): the login Configuration ID; replaces the scope list.
   META_LOGIN_CONFIG_ID: z.string().regex(/^\d*$/, 'digits only').default(''),
-  WHATSAPP_ACCESS_TOKEN: z.string().default(''),
-  WHATSAPP_PHONE_NUMBER_ID: z.string().default(''),
-  WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().default(''),
-  WHATSAPP_VERIFY_TOKEN: z.string().default(''),
-  WHATSAPP_APP_SECRET: z.string().default(''),
   // Outgoing email (password-reset codes). Any SMTP provider: Gmail, Outlook, SendGrid, Mailgun, Brevo, SES…
   SMTP_HOST: z.string().default(''),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
@@ -58,7 +53,6 @@ export function checkEnv(source) {
 
   if (/^(.)\1{63}$/i.test(e.ENCRYPTION_KEY) || /^(0123456789abcdef){4}$/i.test(e.ENCRYPTION_KEY)) errors.push('ENCRYPTION_KEY: looks like a placeholder — generate a random key');
   if (e.SESSION_IDLE_HOURS > e.SESSION_TTL_HOURS) warnings.push('SESSION_IDLE_HOURS is longer than SESSION_TTL_HOURS; the absolute TTL wins');
-  if (e.WHATSAPP_ACCESS_TOKEN && !e.WHATSAPP_APP_SECRET) warnings.push('WHATSAPP_APP_SECRET is empty: incoming webhooks will be rejected');
 
   let dbUser = '';
   try { dbUser = decodeURIComponent(new URL(e.DATABASE_URL).username); } catch { errors.push('DATABASE_URL: not a valid URL'); }

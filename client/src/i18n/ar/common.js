@@ -66,10 +66,6 @@ export default {
   'Set META_APP_ID and META_APP_SECRET in server/.env and restart.': 'اضبط META_APP_ID وMETA_APP_SECRET في server/.env ثم أعد التشغيل.',
   'Instagram Business/Creator accounts are reached through a linked Facebook Page.': 'يتم الوصول لحسابات إنستغرام للأعمال/صناع المحتوى عبر صفحة فيسبوك مرتبطة.',
   'Configure and connect “Facebook & Meta Ads” — linked Instagram accounts appear automatically.': 'اضبط واربط «فيسبوك وإعلانات Meta» — وستظهر حسابات إنستغرام المرتبطة تلقائيًا.',
-  'Set up the WhatsApp Business Platform (Cloud API) in your Meta app and register a business phone number.': 'فعّل منصة واتساب للأعمال (Cloud API) في تطبيق Meta وسجّل رقم هاتف النشاط.',
-  'Create a System User with whatsapp_business_messaging + whatsapp_business_management and generate a permanent token.': 'أنشئ مستخدم نظام بصلاحيات whatsapp_business_messaging وwhatsapp_business_management وولّد رمزًا دائمًا.',
-  'Set WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_BUSINESS_ACCOUNT_ID, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN in server/.env.': 'اضبط WHATSAPP_ACCESS_TOKEN وWHATSAPP_PHONE_NUMBER_ID وWHATSAPP_BUSINESS_ACCOUNT_ID وWHATSAPP_APP_SECRET وWHATSAPP_VERIFY_TOKEN في server/.env.',
-  'Configure the webhook callback URL below with your verify token, subscribed to “messages”.': 'اضبط رابط الإشعارات بالأسفل مع رمز التحقق واشترك في «messages».',
   'Set up {name}': 'إعداد {name}', 'Configure {name}': 'ضبط {name}', 'Disconnect {name}?': 'فصل {name}؟', Configure: 'ضبط', Messages: 'الرسائل', Connect: 'ربط', Reconnect: 'إعادة الربط',
   'Connected as {user}': 'متصل باسم {user}', 'Never': 'أبدًا', Configured: 'مُعد', 'Not configured': 'غير مُعد',
   // Landing page

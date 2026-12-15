@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Plug, RefreshCw, Unplug, Settings2, ExternalLink, CheckCircle2, AlertTriangle, CircleDashed, Clock, Send, KeyRound, MessageCircle, Sparkles, Hourglass, HelpCircle, Megaphone } from 'lucide-react';
+import { Plug, RefreshCw, Unplug, Settings2, ExternalLink, CheckCircle2, AlertTriangle, CircleDashed, Clock, Send, KeyRound, MessageCircle, Sparkles, Hourglass, HelpCircle, Megaphone, Inbox, Copy, Check, ChevronDown, PencilLine, Lock } from 'lucide-react';
 import clsx from 'clsx';
 import { useApi } from '../hooks/useApi';
 import { useOptions } from '../hooks/useOptions';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
-import { api, errorMessage } from '../lib/api';
+import { api, errorMessage, fieldErrors } from '../lib/api';
 import { ago, dateTime, humanize, number } from '../lib/format';
 import { PageHeader, Button, Card, Badge, Modal, Checkbox, ErrorState, SkeletonCards, useConfirm, Field, Input, Select, Spinner } from '../components/ui';
 import { t as $t } from '../i18n';
@@ -29,7 +29,6 @@ const SETUP = {
   GOOGLE_ADS: ['Create an OAuth client (Web) in Google Cloud Console and enable the Google Ads API.', 'Apply for a Google Ads developer token (Standard/Basic access for production accounts).', 'Add the redirect URI shown below to the OAuth client.', 'Set GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_ADS_DEVELOPER_TOKEN (and GOOGLE_ADS_LOGIN_CUSTOMER_ID for MCC) in server/.env and restart.'],
   FACEBOOK: ['Create a Meta app (Business type) at developers.facebook.com and add Facebook Login + Marketing API.', 'Request ads_read, pages_read_engagement, read_insights, instagram_basic, instagram_manage_insights via App Review for production.', 'Add the redirect URI shown below as a valid OAuth redirect.', 'Set META_APP_ID and META_APP_SECRET in server/.env and restart.'],
   INSTAGRAM: ['Instagram Business/Creator accounts are reached through a linked Facebook Page.', 'Configure and connect “Facebook & Meta Ads” — linked Instagram accounts appear automatically.'],
-  WHATSAPP: ['Set up the WhatsApp Business Platform (Cloud API) in your Meta app and register a business phone number.', 'Create a System User with whatsapp_business_messaging + whatsapp_business_management and generate a permanent token.', 'Set WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_BUSINESS_ACCOUNT_ID, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN in server/.env.', 'Configure the webhook callback URL below with your verify token, subscribed to “messages”.'],
 };
 
 /** What a company needs on its own side before connecting. No server settings here. */
@@ -37,7 +36,7 @@ const NEEDS = {
   GOOGLE_ADS: ['A Google account that can open your Google Ads account.', 'Press “Connect”, sign in to Google and approve access.', 'Choose which ad accounts to sync. Your campaigns and their results then appear here.'],
   FACEBOOK: ['A Facebook account that manages your Page and your ad account.', 'Press “Connect”, sign in to Facebook and choose your Pages and ad accounts.', 'Choose what to sync. Your campaigns and their results then appear here.'],
   INSTAGRAM: ['Your Instagram account must be a professional account (Business or Creator).', 'Link it to your Facebook Page from the Instagram settings.', 'Connect “Facebook & Meta Ads” and your Instagram account appears here automatically.'],
-  WHATSAPP: ['A WhatsApp Business number that is verified with Meta.', 'Message templates that Meta has approved.', 'Press “Connect” to verify the number, then send approved templates from here.'],
+  WHATSAPP: ['In your app on Meta for Developers, add WhatsApp. Meta gives you a free test number to start with.', 'Open WhatsApp → API Setup and copy the two IDs: the phone number ID and the WhatsApp Business Account ID.', 'Create an access token. The one on that page lasts 24 hours; for a permanent one, create a system user in Meta Business settings with the two WhatsApp permissions.', 'Press “Connect” and paste them. We check them with Meta, then you can send templates that Meta approved.'],
 };
 
 /** An integration the platform has not switched on: say so plainly, with nothing to press. */
@@ -53,7 +52,82 @@ function UnavailableCard({ item }) {
   );
 }
 
-function WhatsAppPanel() {
+/** Each company connects its own WhatsApp number. Secrets are sent once, stored encrypted and never shown again. */
+function WhatsAppConnectModal({ open, onClose, onConnected, onHelp }) {
+  const toast = useToast();
+  const { data: saved } = useApi(open ? '/integrations/whatsapp/settings' : null);
+  const empty = { phoneNumberId: '', wabaId: '', accessToken: '', appSecret: '' };
+  const [form, setForm] = useState(empty);
+  const [errs, setErrs] = useState({});
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [replies, setReplies] = useState(false);
+  useEffect(() => { if (open) { setForm(empty); setErrs({}); setError(null); setReplies(false); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open && saved?.phoneNumberId) setForm((v) => ({ ...v, phoneNumberId: v.phoneNumberId || saved.phoneNumberId, wabaId: v.wabaId || saved.wabaId })); }, [open, saved]);
+  const set = (k) => (e) => { setForm({ ...form, [k]: e.target.value }); setErrs({ ...errs, [k]: undefined }); };
+  const updating = !!saved?.phoneNumberId;
+  const submit = async () => {
+    setBusy(true); setErrs({}); setError(null);
+    try {
+      await api.post('/integrations/whatsapp/connect', form);
+      toast.success($t('WhatsApp connected'), $t('Meta accepted your number. You can send approved templates now.'));
+      onConnected(); onClose();
+    } catch (e) {
+      const fields = fieldErrors(e);
+      setErrs(fields);
+      if (fields.appSecret) setReplies(true);
+      if (!Object.keys(fields).length) setError(errorMessage(e));
+    } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} icon={MessageCircle} title={updating ? $t('Update WhatsApp details') : $t('Connect your WhatsApp number')} subtitle={$t('Messages are sent from your company’s own number.')}
+      footer={<><Button variant="ghost" icon={HelpCircle} onClick={onHelp}>{$t('Where do I find these?')}</Button><Button icon={Plug} loading={busy} disabled={!form.phoneNumberId || !form.wabaId || !form.accessToken} onClick={submit}>{busy ? $t('Checking with Meta…') : updating ? $t('Check and save') : $t('Connect')}</Button></>}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }} autoComplete="off">
+        {error && <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 px-3.5 py-2.5 text-[13px]" role="alert">{error}</div>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={$t('Phone number ID')} required error={errs.phoneNumberId} htmlFor="waPhone"><Input id="waPhone" dir="ltr" inputMode="numeric" autoComplete="off" className="font-mono" value={form.phoneNumberId} onChange={set('phoneNumberId')} /></Field>
+          <Field label={$t('WhatsApp Business Account ID')} required error={errs.wabaId} htmlFor="waAccount"><Input id="waAccount" dir="ltr" inputMode="numeric" autoComplete="off" className="font-mono" value={form.wabaId} onChange={set('wabaId')} /></Field>
+        </div>
+        <Field label={$t('Access token')} required error={errs.accessToken} htmlFor="waToken" hint={updating ? $t('For your security the saved token is never shown. Paste a token to save changes.') : undefined}><Input id="waToken" type="password" dir="ltr" autoComplete="new-password" value={form.accessToken} onChange={set('accessToken')} /></Field>
+        <div className="rounded-xl border border-line">
+          <button type="button" aria-expanded={replies} onClick={() => setReplies(!replies)} className="w-full flex items-center gap-2 px-3.5 py-3 text-[13px] font-semibold text-ink-2 hover:text-ink"><Inbox className="size-4 text-ink-3" />{$t('Receive customer replies (optional)')}<ChevronDown className={clsx('size-4 ms-auto transition-transform', replies && 'rotate-180')} /></button>
+          {replies && <div className="px-3.5 pb-3.5"><Field label={$t('App secret')} error={errs.appSecret} htmlFor="waSecret" hint={saved?.hasAppSecret ? $t('Already saved. Leave it empty to keep it.') : $t('In your Meta app: App settings → Basic. It proves that incoming replies really come from Meta.')}><Input id="waSecret" type="password" dir="ltr" autoComplete="new-password" value={form.appSecret} onChange={set('appSecret')} /></Field></div>}
+        </div>
+        <p className="flex items-start gap-2 text-[12px] text-ink-3"><Lock className="size-3.5 mt-0.5 shrink-0" />{$t('Your token is stored encrypted. Nobody can see it, not even your employees.')}</p>
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
+
+/** The address and code a company registers in its own Meta app so customers' replies arrive here. */
+function WhatsAppReplies({ onEdit }) {
+  const { data } = useApi('/integrations/whatsapp/settings');
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(null);
+  if (!data?.connected) return null;
+  const copy = async (k, v) => { try { await navigator.clipboard.writeText(v); setCopied(k); setTimeout(() => setCopied(null), 1600); } catch { /* clipboard blocked: the text is selectable */ } };
+  const row = (k, label, v) => <Field label={label}><div className="flex gap-2"><Input readOnly dir="ltr" className="font-mono text-[12px]" value={v} onFocus={(e) => e.target.select()} /><Button variant="secondary" icon={copied === k ? Check : Copy} onClick={() => copy(k, v)}>{copied === k ? $t('Copied') : $t('Copy')}</Button></div></Field>;
+  return (
+    <div className="rounded-xl border border-line">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 px-3.5 py-3 text-[13px] font-semibold"><Inbox className="size-4 text-ink-3" />{$t('Receive customer replies')}<ChevronDown className={clsx('size-4 ms-auto transition-transform', open && 'rotate-180')} /></button>
+      {open && (
+        <div className="px-3.5 pb-4 space-y-3">
+          {!data.hasAppSecret ? <div className="flex flex-wrap items-center gap-3 text-[13px] text-ink-2"><span className="flex-1 min-w-[220px]">{$t('Add your app secret first, so we can tell that replies really come from Meta.')}</span><Button size="sm" variant="soft" onClick={onEdit}>{$t('Add app secret')}</Button></div> : (
+            <>
+              <p className="text-[13px] text-ink-2">{$t('In your Meta app open WhatsApp → Configuration → Webhook, paste these two, then subscribe to “messages”.')}</p>
+              {row('url', $t('Callback URL'), data.webhookUrl)}
+              {row('token', $t('Verify token'), data.verifyToken)}
+              {!data.publicUrl && <p className="text-[12.5px] text-amber-700 dark:text-amber-300">{$t('Replies start arriving once the site is online at a public address. Sending works now.')}</p>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WhatsAppPanel({ onEdit }) {
   const toast = useToast();
   const o = useOptions(['campaigns']);
   const tpl = useApi('/integrations/whatsapp/templates');
@@ -89,6 +163,7 @@ function WhatsAppPanel() {
           ))}</ul>
         )}
       </div>
+      <WhatsAppReplies onEdit={onEdit} />
       <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} size="sm" title={$t("Send WhatsApp message?")} footer={<><Button variant="secondary" onClick={() => setConfirmOpen(false)}>{$t("Cancel")}</Button><Button icon={Send} loading={busy} onClick={send}>{$t("Send now")}</Button></>}>
         <p className="text-[13.5px] text-ink-2">{$t("Template")}{' '}<b>{form.template}</b>{' '}{$t("will be sent to")}{' '}<b>{form.to}</b>{' '}{$t("from your verified business number. This is delivered immediately and may incur WhatsApp conversation charges.")}</p>
       </Modal>
@@ -96,7 +171,7 @@ function WhatsAppPanel() {
   );
 }
 
-function ConfigureModal({ item, onClose, onChanged }) {
+function ConfigureModal({ item, onClose, onChanged, onEditWhatsApp }) {
   const toast = useToast();
   const [sel, setSel] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -108,7 +183,7 @@ function ConfigureModal({ item, onClose, onChanged }) {
   return (
     <Modal open onClose={onClose} title={$t('Configure {name}', { name: $t(item.name) })} subtitle={item.externalUser ? $t('Connected as {user}', { user: item.externalUser }) : undefined} size="lg" icon={Settings2}
       footer={item.key !== 'WHATSAPP' && <><Button variant="ghost" icon={RefreshCw} loading={busy} onClick={refresh}>{$t("Refresh accounts")}</Button><Button onClick={save}>{$t("Save selection")}</Button></>}>
-      {item.key === 'WHATSAPP' ? <WhatsAppPanel /> : !item.accounts.length ? <p className="text-[13px] text-ink-3">{$t("No accounts were returned by the API for this login. Make sure the user has access to an ad account or page, then refresh.")}</p> : (
+      {item.key === 'WHATSAPP' ? <WhatsAppPanel onEdit={onEditWhatsApp} /> : !item.accounts.length ? <p className="text-[13px] text-ink-3">{$t("No accounts were returned by the API for this login. Make sure the user has access to an ad account or page, then refresh.")}</p> : (
         <div className="space-y-5">
           {[['ad_account', 'Ad accounts — campaign & daily metrics sync'], ['manager', 'Manager accounts'], ['page', 'Facebook Pages — organic follower snapshot'], ['instagram', 'Instagram Business accounts — followers & media count']].map(([type, label]) => group(type).length > 0 && (
             <div key={type}>
@@ -140,6 +215,7 @@ export default function Integrations() {
   const [busy, setBusy] = useState(null);
   const [configure, setConfigure] = useState(null);
   const [setup, setSetup] = useState(null);
+  const [waForm, setWaForm] = useState(false);
   const [confirm, dialog] = useConfirm();
   useEffect(() => {
     if (params.get('connected')) toast.success($t("Integration connected"), $t("The connection was verified with the provider."));
@@ -148,6 +224,7 @@ export default function Integrations() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = async (item, kind) => {
+    if (item.key === 'WHATSAPP' && kind === 'connect') { setWaForm(true); return; }
     setBusy(`${item.key}:${kind}`);
     try {
       if (kind === 'connect') {
@@ -163,6 +240,8 @@ export default function Integrations() {
   };
   const disconnect = (item) => confirm({ title: $t('Disconnect {name}?', { name: $t(item.name) }), description: $t("Stored tokens are deleted and revoked where the provider supports it. Previously synced metrics remain, labelled with their source."), confirmLabel: $t("Disconnect"), onConfirm: async () => { try { await api.post(`/integrations/${item.slug}/disconnect`); toast.success($t("Disconnected")); reload(); } catch (e) { toast.error($t("Failed"), errorMessage(e)); } } });
   const apiBase = `${window.location.origin}/api`;
+  // Server setup steps exist only for the ad platforms, and only the platform admin sees them.
+  const technical = operator && !!SETUP[setup?.key];
   const usable = (data?.items ?? []).filter((i) => i.status !== 'UNAVAILABLE');
   const unavailable = (data?.items ?? []).filter((i) => i.status === 'UNAVAILABLE');
 
@@ -178,7 +257,7 @@ export default function Integrations() {
       )}
       {error ? <ErrorState message={error} onRetry={reload} /> : loading && !data ? <SkeletonCards count={4} h="h-64" className="grid gap-4 md:grid-cols-2" /> : (
         <>
-        {!usable.length && (
+        {!!unavailable.length && !usable.some((i) => i.key !== 'WHATSAPP') && (
           <div className="card p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center gap-5">
             <span className="grid place-items-center size-14 rounded-2xl bg-brand-soft text-brand shrink-0"><Plug className="size-6" /></span>
             <div className="flex-1">
@@ -188,7 +267,7 @@ export default function Integrations() {
             {can('view_campaigns') && <Link to="/campaigns"><Button icon={Megaphone}>{$t('Go to campaigns')}</Button></Link>}
           </div>
         )}
-        {!!usable.length && <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           {usable.map((i) => {
             const st = STATUS[i.status];
             const linked = !!i.linkedTo;
@@ -201,11 +280,11 @@ export default function Integrations() {
                     <p className="text-[13px] text-ink-2 mt-1">{$t(i.description)}</p>
                   </div>
                 </div>
-                <div className="mt-4 grid grid-cols-2 gap-2 text-[12px]">
+                <div className={clsx('mt-4 grid gap-2 text-[12px]', i.key !== 'WHATSAPP' && 'grid-cols-2')}>
                   <div className="rounded-lg bg-surface-2 px-3 py-2"><div className="text-ink-3">{$t("Account")}</div><div className="font-semibold truncate">{i.externalUser ?? (linked && i.accounts.length ? `${i.accounts.length} linked` : '—')}</div></div>
-                  <div className="rounded-lg bg-surface-2 px-3 py-2"><div className="text-ink-3 flex items-center gap-1"><Clock className="size-3" />{$t("Last sync")}</div><div className="font-semibold">{i.lastSyncAt ? ago(i.lastSyncAt) : $t("Never")}{i.lastSyncStatus && <span className={clsx('ms-1 font-normal', i.lastSyncStatus === 'failed' ? 'text-rose-500' : 'text-ink-3')}>· {i.lastSyncStatus}</span>}</div></div>
+                  {i.key !== 'WHATSAPP' && <div className="rounded-lg bg-surface-2 px-3 py-2"><div className="text-ink-3 flex items-center gap-1"><Clock className="size-3" />{$t("Last sync")}</div><div className="font-semibold">{i.lastSyncAt ? ago(i.lastSyncAt) : $t("Never")}{i.lastSyncStatus && <span className={clsx('ms-1 font-normal', i.lastSyncStatus === 'failed' ? 'text-rose-500' : 'text-ink-3')}>· {i.lastSyncStatus}</span>}</div></div>}
                 </div>
-                {i.lastError && <p className="mt-3 text-[12px] text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 rounded-lg px-3 py-2">{i.lastError}</p>}
+                {i.lastError && <p className="mt-3 text-[12px] text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 rounded-lg px-3 py-2">{$t(i.lastError)}</p>}
                 {i.status === 'NOT_CONFIGURED' && i.missingEnv && <p className="mt-3 text-[12px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 rounded-lg px-3 py-2">{$t("Missing on the server:")}{' '}<span className="font-mono">{i.missingEnv.join(', ')}</span></p>}
                 <div className="mt-auto pt-4 flex flex-wrap gap-2">
                   {linked ? (
@@ -213,33 +292,34 @@ export default function Integrations() {
                   ) : i.status === 'CONNECTED' ? (
                     <>
                       <Button size="sm" variant="secondary" icon={i.key === 'WHATSAPP' ? MessageCircle : Settings2} onClick={() => setConfigure(i)}>{i.key === 'WHATSAPP' ? $t("Messages") : $t("Configure")}</Button>
+                      {i.key === 'WHATSAPP' && <Button size="sm" variant="ghost" icon={PencilLine} onClick={() => setWaForm(true)}>{$t('Update details')}</Button>}
                       {i.key !== 'WHATSAPP' && <Button size="sm" icon={RefreshCw} loading={busy === `${i.key}:sync`} disabled={!i.accounts.some((a) => a.selected)} onClick={() => act(i, 'sync')}>{$t("Sync now")}</Button>}
                       <Button size="sm" variant="danger-ghost" icon={Unplug} onClick={() => disconnect(i)}>{$t("Disconnect")}</Button>
                     </>
                   ) : (
                     <Button size="sm" icon={Plug} disabled={i.status === 'NOT_CONFIGURED'} loading={busy === `${i.key}:connect`} onClick={() => act(i, 'connect')}>{i.status === 'ERROR' ? $t("Reconnect") : $t("Connect")}</Button>
                   )}
-                  <Button size="sm" variant="ghost" icon={operator ? KeyRound : HelpCircle} onClick={() => setSetup(i)}>{operator ? $t("Setup guide") : $t('How it works')}</Button>
+                  <Button size="sm" variant="ghost" icon={operator && SETUP[i.key] ? KeyRound : HelpCircle} onClick={() => setSetup(i)}>{operator && SETUP[i.key] ? $t("Setup guide") : $t('How it works')}</Button>
                 </div>
               </div>
             );
           })}
+          {unavailable.map((i) => <UnavailableCard key={i.key} item={i} />)}
           {operator && <div className="card p-5 border-dashed flex flex-col items-center justify-center text-center text-ink-3 min-h-[200px]">
             <Plug className="size-6 mb-2" /><div className="font-semibold text-ink-2">{$t("More integrations")}</div><p className="text-[12.5px] mt-1 max-w-xs">{$t("TikTok Ads, LinkedIn Ads and GA4 can be added as providers in")}{' '}<span className="font-mono">{$t("server/src/integrations/providers")}</span>.</p>
           </div>}
-        </div>}
-        {!!unavailable.length && <div className="grid gap-4 md:grid-cols-2">{unavailable.map((i) => <UnavailableCard key={i.key} item={i} />)}</div>}
+        </div>
         </>
       )}
-      <ConfigureModal item={configure} onClose={() => setConfigure(null)} onChanged={reload} />
-      <Modal open={!!setup} onClose={() => setSetup(null)} title={operator ? $t('Set up {name}', { name: $t(setup?.name ?? '') }) : $t('Connecting {name}', { name: $t(setup?.name ?? '') })} icon={operator ? KeyRound : HelpCircle} size={operator ? 'lg' : 'md'}>
-        {setup && !operator && <ol className="list-decimal ps-5 space-y-2.5 text-[13.5px] text-ink-2">{NEEDS[setup.key].map((s) => <li key={s}>{$t(s)}</li>)}</ol>}
-        {setup && operator && (
+      <ConfigureModal item={configure} onClose={() => setConfigure(null)} onChanged={reload} onEditWhatsApp={() => { setConfigure(null); setWaForm(true); }} />
+      <WhatsAppConnectModal open={waForm} onClose={() => setWaForm(false)} onConnected={reload} onHelp={() => setSetup(data.items.find((i) => i.key === 'WHATSAPP'))} />
+      <Modal open={!!setup} onClose={() => setSetup(null)} title={technical ? $t('Set up {name}', { name: $t(setup?.name ?? '') }) : $t('Connecting {name}', { name: $t(setup?.name ?? '') })} icon={technical ? KeyRound : HelpCircle} size={technical ? 'lg' : 'md'}>
+        {setup && !technical && <ol className="list-decimal ps-5 space-y-2.5 text-[13.5px] text-ink-2">{NEEDS[setup.key].map((s) => <li key={s}>{$t(s)}</li>)}</ol>}
+        {setup && technical && (
           <div className="space-y-4 text-[13.5px]">
             <ol className="list-decimal ps-5 space-y-2 text-ink-2">{SETUP[setup.key].map((s) => <li key={s}>{$t(s)}</li>)}</ol>
             {setup.key === 'GOOGLE_ADS' && <Field label={$t("OAuth redirect URI")}><Input readOnly value={`${apiBase}/integrations/oauth/google/callback`} onFocus={(e) => e.target.select()} /></Field>}
             {setup.key === 'FACEBOOK' && <Field label={$t("OAuth redirect URI")}><Input readOnly value={`${apiBase}/integrations/oauth/meta/callback`} onFocus={(e) => e.target.select()} /></Field>}
-            {setup.key === 'WHATSAPP' && <Field label={$t("Webhook callback URL")} hint={$t("Must be publicly reachable over HTTPS (use your deployed domain).")}><Input readOnly value={`${apiBase}/webhooks/whatsapp`} onFocus={(e) => e.target.select()} /></Field>}
             <p className="text-[12.5px] text-ink-3">{$t("The redirect URI uses the server's APP_URL setting; it must match exactly what you register with the provider. Tokens are stored encrypted (AES-256-GCM) and never sent to the browser.")}</p>
             <a href={setup.docs} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-brand font-semibold">{$t("Official documentation")}{' '}<ExternalLink className="size-3.5" /></a>
           </div>

@@ -1,4 +1,5 @@
-# Saves the credentials for Google Ads, Meta (Facebook + Instagram) and WhatsApp in server/.env.
+# Saves the credentials for Google Ads and Meta (Facebook + Instagram) in server/.env.
+# WhatsApp is not here: each company connects its own number inside the site (Integrations).
 # Secrets (client secrets, app secrets, tokens) are typed hidden and never printed. IDs are visible.
 # Run it again any time to add or replace one platform; the others stay as they are.
 $envPath = Join-Path $PSScriptRoot '.env'
@@ -17,11 +18,10 @@ function Read-Visible([string]$prompt, [string]$default = '') {
 Write-Host 'Which platform do you want to set up?' -ForegroundColor Cyan
 Write-Host '  1) Google Ads'
 Write-Host '  2) Facebook + Instagram + Meta Ads (one Meta app)'
-Write-Host '  3) WhatsApp Business (Cloud API)'
 do {
-  $choice = (Read-Host 'Number (1-3)').Trim()
-  if ($choice -notin '1', '2', '3') { Write-Host 'Please type a single number: 1, 2 or 3.' -ForegroundColor Yellow }
-} while ($choice -notin '1', '2', '3')
+  $choice = (Read-Host 'Number (1-2)').Trim()
+  if ($choice -notin '1', '2') { Write-Host 'Please type a single number: 1 or 2.' -ForegroundColor Yellow }
+} while ($choice -notin '1', '2')
 
 $values = [ordered]@{}
 $note = ''
@@ -39,17 +39,6 @@ switch ($choice) {
     $values.META_APP_SECRET = Read-Hidden 'Meta App Secret'
     $values.META_LOGIN_CONFIG_ID = ((Read-Visible 'Facebook Login for Business Configuration ID (digits; press Enter if your app uses classic Facebook Login)') -replace '[^0-9]', '')
     $note = 'In the Meta app, Facebook Login > Settings > Valid OAuth Redirect URIs must include: http://localhost:4000/api/integrations/oauth/meta/callback'
-  }
-  '3' {
-    $values.WHATSAPP_ACCESS_TOKEN = Read-Hidden 'WhatsApp access token (system user token)'
-    $values.WHATSAPP_PHONE_NUMBER_ID = Read-Visible 'Phone number ID (digits)'
-    $values.WHATSAPP_BUSINESS_ACCOUNT_ID = Read-Visible 'WhatsApp Business Account ID (digits)'
-    $values.WHATSAPP_APP_SECRET = Read-Hidden 'Meta App Secret (same app)'
-    # A random verify token for the webhook handshake; you paste it in Meta's webhook settings.
-    $bytes = New-Object byte[] 18; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $verify = ([Convert]::ToBase64String($bytes) -replace '[^A-Za-z0-9]', '')
-    $values.WHATSAPP_VERIFY_TOKEN = $verify
-    $note = "Webhook (only needed to RECEIVE messages, needs a public https address): callback URL https://<public address>/api/webhooks/whatsapp, verify token: $verify"
   }
 }
 

@@ -1,16 +1,18 @@
-import { prisma, basePrisma } from '../db/prisma.js';
+import { Prisma } from '@prisma/client';
+import { prisma } from '../db/prisma.js';
+import { env } from '../config/env.js';
 import { tenant } from '../db/tenant.js';
 import { encrypt, decrypt, randomToken } from '../utils/crypto.js';
 import { badRequest, HttpError } from '../utils/http.js';
 import { googleAds } from './providers/googleAds.js';
 import { meta } from './providers/meta.js';
-import { whatsapp } from './providers/whatsapp.js';
+import { whatsapp, describeWhatsAppError, isTokenError } from './providers/whatsapp.js';
 
 export const CATALOG = [
   { key: 'GOOGLE_ADS', slug: 'google', name: 'Google Ads', provider: googleAds, description: 'Import campaigns and sync spend, impressions, clicks, conversions, CTR and CPC from Google Ads.', docs: 'https://developers.google.com/google-ads/api/docs/start' },
   { key: 'FACEBOOK', slug: 'meta', name: 'Facebook & Meta Ads', provider: meta, description: 'Connect Facebook Pages and Meta ad accounts to sync paid campaign insights and page audience size.', docs: 'https://developers.facebook.com/docs/marketing-apis' },
   { key: 'INSTAGRAM', slug: 'meta', name: 'Instagram', provider: meta, linkedTo: 'FACEBOOK', description: 'Instagram Business accounts linked to your Facebook Pages (via Meta login): followers and media counts.', docs: 'https://developers.facebook.com/docs/instagram-platform' },
-  { key: 'WHATSAPP', slug: 'whatsapp', name: 'WhatsApp Business', provider: whatsapp, description: 'WhatsApp Cloud API: verify your business number, list approved templates, send confirmed template messages and receive webhooks.', docs: 'https://developers.facebook.com/docs/whatsapp/cloud-api' },
+  { key: 'WHATSAPP', slug: 'whatsapp', name: 'WhatsApp Business', provider: whatsapp, description: 'WhatsApp: connect your own business number, send templates approved by Meta and receive your customers’ replies.', docs: 'https://developers.facebook.com/docs/whatsapp/cloud-api' },
 ];
 const bySlug = { google: googleAds, meta, whatsapp };
 export const providerFor = (slug) => {
@@ -19,22 +21,14 @@ export const providerFor = (slug) => {
   return p;
 };
 
+/** Which server keys are set. WhatsApp is left out: companies bring their own credentials. */
 export function integrationEnvStatus() {
-  return CATALOG.map((c) => ({ key: c.key, name: c.name, configured: c.provider.missingEnv().length === 0, missing: c.provider.missingEnv() }));
+  return CATALOG.filter((c) => c.key !== 'WHATSAPP').map((c) => ({ key: c.key, name: c.name, configured: c.provider.missingEnv().length === 0, missing: c.provider.missingEnv() }));
 }
 
 /** Each company has its own row per provider (unique on companyId + provider). */
 const byProvider = (provider) => ({ companyId_provider: { companyId: tenant.companyId(), provider } });
 const ensureRow = (provider) => prisma.integration.upsert({ where: byProvider(provider), create: { provider }, update: {}, include: { accounts: true } });
-
-/**
- * The WhatsApp number in server/.env is one number for the whole server, so only the platform
- * operator's own company may use it. Otherwise any company could message people from that number.
- */
-export async function canUseServerWhatsApp() {
-  const companyId = tenant.companyId();
-  return companyId != null && (await basePrisma.user.count({ where: { companyId, isPlatformAdmin: true } })) > 0;
-}
 
 /** What a company sees when the platform has not switched an integration on. Never names server settings. */
 export const NOT_AVAILABLE = 'This integration is not available yet.';
@@ -46,7 +40,6 @@ export const NOT_AVAILABLE = 'This integration is not available yet.';
  */
 export async function listIntegrations({ technical = false } = {}) {
   const rows = await Promise.all(CATALOG.map((c) => ensureRow(c.key)));
-  const ownWhatsApp = await canUseServerWhatsApp();
   return CATALOG.map((c, i) => {
     const row = rows[i];
     const missing = c.provider.missingEnv();
@@ -57,7 +50,6 @@ export async function listIntegrations({ technical = false } = {}) {
       accounts = fb.accounts.filter((a) => a.type === 'instagram');
       status = missing.length ? 'NOT_CONFIGURED' : fb.status === 'CONNECTED' ? (accounts.length ? 'CONNECTED' : 'DISCONNECTED') : fb.status === 'ERROR' ? 'ERROR' : 'DISCONNECTED';
     }
-    if (c.key === 'WHATSAPP' && !ownWhatsApp) status = 'NOT_CONFIGURED';
     if (!technical && status === 'NOT_CONFIGURED') status = 'UNAVAILABLE';
     return {
       key: c.key, slug: c.slug, name: c.name, description: c.description, linkedTo: c.linkedTo ?? null,
@@ -143,17 +135,58 @@ export async function setSelectedAccounts(slug, ids) {
   ]);
 }
 
-export async function connectWhatsApp(userId) {
-  const missing = whatsapp.missingEnv();
-  if (missing.length || !(await canUseServerWhatsApp())) throw new HttpError(400, NOT_AVAILABLE);
-  await ensureRow('WHATSAPP');
+// ── WhatsApp: each company's own number ──────────────────────────────────────
+
+/**
+ * Connects (or updates) the current company's WhatsApp number. Meta must accept the details first:
+ * a failed attempt saves nothing, so it can't break a connection that already works.
+ * The token and app secret are stored encrypted and never leave the server again.
+ */
+export async function connectWhatsApp(userId, { phoneNumberId, wabaId, accessToken: token, appSecret }) {
+  let v;
+  try { v = await whatsapp.verify({ token, phoneNumberId, wabaId }); } catch (err) { throw new HttpError(400, describeWhatsAppError(err)); }
+  const row = await ensureRow('WHATSAPP');
+  // Updating the token alone keeps the reply settings already registered with Meta.
+  const before = row.config?.phoneNumberId === phoneNumberId ? row.config : null;
+  return prisma.integration.update({
+    where: byProvider('WHATSAPP'),
+    data: {
+      status: 'CONNECTED', accessTokenEnc: encrypt(token), externalUser: v.externalUser,
+      config: { phoneNumberId, wabaId, phone: v.phone, appSecretEnc: appSecret ? encrypt(appSecret) : before?.appSecretEnc ?? null, verifyToken: before?.verifyToken ?? randomToken(18) },
+      connectedById: userId, connectedAt: new Date(), verifiedAt: new Date(), lastError: null,
+    },
+  });
+}
+
+/** The current company's credentials, for calls to Meta only. */
+async function whatsappCreds() {
+  const row = await prisma.integration.findUnique({ where: byProvider('WHATSAPP') });
+  if (row?.status !== 'CONNECTED' || !row.accessTokenEnc || !row.config?.phoneNumberId) throw badRequest('WhatsApp is not connected');
+  return { token: decrypt(row.accessTokenEnc), phoneNumberId: row.config.phoneNumberId, wabaId: row.config.wabaId };
+}
+
+/** Runs `fn` with the company's credentials. A token Meta no longer accepts turns the card into "reconnect". */
+export async function withWhatsApp(fn) {
+  const creds = await whatsappCreds();
   try {
-    const v = await whatsapp.verify();
-    return prisma.integration.update({ where: byProvider('WHATSAPP'), data: { status: 'CONNECTED', externalUser: v.externalUser, config: { phone: v.phone }, connectedById: userId, connectedAt: new Date(), verifiedAt: new Date(), lastError: null } });
+    return await fn(creds);
   } catch (err) {
-    await prisma.integration.update({ where: byProvider('WHATSAPP'), data: { status: 'ERROR', lastError: err.message } });
-    throw new HttpError(400, `WhatsApp verification failed: ${err.message}`);
+    const message = describeWhatsAppError(err);
+    if (isTokenError(err)) await prisma.integration.update({ where: byProvider('WHATSAPP'), data: { status: 'ERROR', lastError: message } });
+    throw new HttpError(502, message);
   }
+}
+export const requireWhatsApp = async () => { await whatsappCreds(); };
+
+/** What the company pastes into its Meta app to receive replies, plus the IDs to prefill the form. No secrets. */
+export async function whatsappSettings() {
+  const row = await prisma.integration.findUnique({ where: byProvider('WHATSAPP') });
+  if (!row?.config?.phoneNumberId) return { connected: false };
+  return {
+    connected: row.status === 'CONNECTED', phoneNumberId: row.config.phoneNumberId, wabaId: row.config.wabaId,
+    hasAppSecret: !!row.config.appSecretEnc, webhookUrl: `${env.APP_URL}/api/webhooks/whatsapp/${row.id}`, verifyToken: row.config.verifyToken,
+    publicUrl: env.APP_URL.startsWith('https://'),
+  };
 }
 
 export async function disconnect(slug) {
@@ -162,7 +195,7 @@ export async function disconnect(slug) {
   if (row?.accessTokenEnc && p.revoke) await p.revoke(decrypt(row.accessTokenEnc)).catch(() => {});
   await prisma.integration.update({
     where: byProvider(p.key),
-    data: { status: 'DISCONNECTED', accessTokenEnc: null, refreshTokenEnc: null, tokenExpiresAt: null, externalUser: null, verifiedAt: null, lastError: null, config: undefined },
+    data: { status: 'DISCONNECTED', accessTokenEnc: null, refreshTokenEnc: null, tokenExpiresAt: null, externalUser: null, verifiedAt: null, lastError: null, config: Prisma.DbNull },
   });
   await prisma.integrationAccount.deleteMany({ where: { integrationId: row.id } });
 }

@@ -5,6 +5,7 @@ import { env } from '../../config/env.js';
 import { requirePermission, requireStaff, requireAuth } from '../../middleware/auth.js';
 import { parseBody, badRequest, HttpError } from '../../utils/http.js';
 import { logActivity } from '../../utils/activity.js';
+import { decrypt, safeEqual } from '../../utils/crypto.js';
 import * as svc from '../../integrations/index.js';
 import { whatsapp } from '../../integrations/providers/whatsapp.js';
 import { campaignWhere, and } from '../../services/scope.js';
@@ -32,7 +33,14 @@ integrationsRouter.use(requirePermission('manage_integrations'));
 
 integrationsRouter.post('/:slug/connect', async (req, res) => {
   if (req.params.slug === 'whatsapp') {
-    await svc.connectWhatsApp(req.user.id);
+    const id = z.string().trim().regex(/^\d{5,25}$/, 'Digits only, as shown in Meta');
+    const d = parseBody(z.object({
+      phoneNumberId: id,
+      wabaId: id,
+      accessToken: z.string().trim().min(20, 'Paste the full access token').max(1000).regex(/^\S+$/, 'Paste the full access token'),
+      appSecret: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().regex(/^[a-f0-9]{32}$/i, 'The app secret is 32 letters and digits').optional()),
+    }), req.body);
+    await svc.connectWhatsApp(req.user.id, d);
     await logActivity(req, { action: 'integration_connected', entityType: 'integration', entityId: 'whatsapp', description: 'Verified and connected WhatsApp Business number' });
     return res.json({ connected: true });
   }
@@ -64,15 +72,11 @@ integrationsRouter.post('/:slug/sync', async (req, res) => {
 });
 
 // ── WhatsApp ────────────────────────────────────────────────────────────────
-async function requireWhatsAppConnected(req) {
-  const row = await prisma.integration.findUnique({ where: { companyId_provider: { companyId: req.user.companyId, provider: 'WHATSAPP' } } });
-  if (row?.status !== 'CONNECTED' || whatsapp.missingEnv().length || !(await svc.canUseServerWhatsApp())) throw badRequest('WhatsApp is not connected');
-}
+/** Webhook details and IDs for the company's own Meta app. Never the token or the app secret. */
+integrationsRouter.get('/whatsapp/settings', async (_req, res) => res.json(await svc.whatsappSettings()));
 
-integrationsRouter.get('/whatsapp/templates', async (req, res) => {
-  await requireWhatsAppConnected(req);
-  try { res.json({ items: await whatsapp.templates() }); }
-  catch (err) { throw new HttpError(502, `Could not load templates: ${err.message}`); }
+integrationsRouter.get('/whatsapp/templates', async (_req, res) => {
+  res.json({ items: await svc.withWhatsApp((c) => whatsapp.templates(c)) });
 });
 
 integrationsRouter.get('/whatsapp/messages', async (_req, res) => {
@@ -80,7 +84,7 @@ integrationsRouter.get('/whatsapp/messages', async (_req, res) => {
 });
 
 integrationsRouter.post('/whatsapp/send', async (req, res) => {
-  await requireWhatsAppConnected(req);
+  await svc.requireWhatsApp();
   const d = parseBody(z.object({
     to: z.string().trim().regex(/^\+?[1-9]\d{6,14}$/, 'Use international format, e.g. +14155550123'),
     template: z.string().trim().min(1).max(128),
@@ -93,43 +97,55 @@ integrationsRouter.post('/whatsapp/send', async (req, res) => {
   const to = d.to.replace(/^\+/, '');
   const msg = await prisma.whatsAppMessage.create({ data: { direction: 'out', phone: to, template: d.template, body: d.params.join(' | ') || null, status: 'sending', campaignId: d.campaignId, sentById: req.user.id } });
   try {
-    const r = await whatsapp.sendTemplate({ to, template: d.template, language: d.language, params: d.params });
+    const r = await svc.withWhatsApp((c) => whatsapp.sendTemplate(c, { to, template: d.template, language: d.language, params: d.params }));
     await prisma.whatsAppMessage.update({ where: { id: msg.id }, data: { waMessageId: r.waMessageId, status: 'sent' } });
     await logActivity(req, { action: 'whatsapp_sent', entityType: 'integration', entityId: 'whatsapp', description: `Sent WhatsApp template "${d.template}" to +${to.slice(0, -4).replace(/\d/g, '•')}${to.slice(-4)}` });
     res.json({ ok: true, waMessageId: r.waMessageId });
   } catch (err) {
     await prisma.whatsAppMessage.update({ where: { id: msg.id }, data: { status: 'failed', error: err.message } });
-    throw new HttpError(502, `WhatsApp send failed: ${err.message}`);
+    throw err;
   }
 });
 
-// ── Public webhook (Meta calls this; secured by verify token + HMAC signature) ─
+// ── Public webhook: one address per company ─────────────────────────────────
+// Meta calls it. The id only picks the connection; what proves the caller is that company's own
+// verify token (handshake) and app secret (HMAC signature), and it can only write to that company.
 export const webhooksRouter = Router();
-webhooksRouter.get('/whatsapp', (req, res) => {
-  if (req.query['hub.mode'] === 'subscribe' && env.WHATSAPP_VERIFY_TOKEN && req.query['hub.verify_token'] === env.WHATSAPP_VERIFY_TOKEN) {
-    return res.status(200).send(String(req.query['hub.challenge'] ?? ''));
+
+async function webhookOwner(req) {
+  if (!/^\d{1,9}$/.test(req.params.id)) return null;
+  const row = await basePrisma.integration.findFirst({ where: { id: Number(req.params.id), provider: 'WHATSAPP', company: { status: 'ACTIVE' } }, select: { companyId: true, config: true } });
+  return row?.config?.phoneNumberId ? row : null;
+}
+
+webhooksRouter.get('/whatsapp/:id', async (req, res) => {
+  const row = await webhookOwner(req);
+  if (req.query['hub.mode'] === 'subscribe' && row?.config.verifyToken && safeEqual(req.query['hub.verify_token'] ?? '', row.config.verifyToken)) {
+    return res.status(200).type('text/plain').send(String(req.query['hub.challenge'] ?? ''));
   }
   res.sendStatus(403);
 });
-webhooksRouter.post('/whatsapp', async (req, res) => {
-  if (!whatsapp.validSignature(req.rawBody ?? Buffer.alloc(0), req.get('x-hub-signature-256'))) return res.sendStatus(401);
+
+webhooksRouter.post('/whatsapp/:id', async (req, res) => {
+  const row = await webhookOwner(req);
+  if (!whatsapp.validSignature(req.rawBody ?? Buffer.alloc(0), req.get('x-hub-signature-256'), decrypt(row?.config.appSecretEnc))) return res.sendStatus(401);
   res.sendStatus(200); // acknowledge fast; process after
+  const { companyId } = row;
   try {
     for (const entry of req.body?.entry ?? []) {
       for (const change of entry.changes ?? []) {
         const v = change.value ?? {};
+        // One Meta app can serve several numbers: keep only the number this company connected.
+        if (String(v.metadata?.phone_number_id) !== row.config.phoneNumberId) continue;
         for (const m of v.messages ?? []) {
-          // The WhatsApp number in server/.env belongs to the company that connected it.
-          const owner = await basePrisma.integration.findFirst({ where: { provider: 'WHATSAPP', status: 'CONNECTED' }, orderBy: { connectedAt: 'desc' }, select: { companyId: true } });
-          if (!owner) continue;
           await basePrisma.whatsAppMessage.upsert({
             where: { waMessageId: m.id },
-            create: { companyId: owner.companyId, direction: 'in', waMessageId: m.id, phone: m.from, body: m.text?.body ?? `[${m.type}]`, status: 'received' },
+            create: { companyId, direction: 'in', waMessageId: m.id, phone: m.from, body: m.text?.body ?? `[${m.type}]`, status: 'received' },
             update: {},
           });
         }
         for (const s of v.statuses ?? []) {
-          await basePrisma.whatsAppMessage.updateMany({ where: { waMessageId: s.id }, data: { status: s.status, error: s.errors?.[0]?.title ?? null } });
+          await basePrisma.whatsAppMessage.updateMany({ where: { waMessageId: s.id, companyId }, data: { status: s.status, error: s.errors?.[0]?.title ?? null } });
         }
       }
     }

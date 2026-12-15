@@ -191,7 +191,7 @@ test("a company never sees the server's configuration; the platform admin does",
   assert.doesNotMatch(seen, /[A-Z]+_[A-Z_]*(?:ID|SECRET|TOKEN|KEY|PROVIDER|MODEL)\b|missing|\.env|MySQL/, 'no setting names or infrastructure details');
   const items = (await b.req('GET', '/integrations')).body.items;
   assert.ok(items.every((i) => i.status !== 'NOT_CONFIGURED' && !('missingEnv' in i)));
-  assert.equal(items.find((i) => i.key === 'WHATSAPP').status, 'UNAVAILABLE', "the server's WhatsApp number is not shared with other companies");
+  assert.equal(items.find((i) => i.key === 'WHATSAPP').status, 'DISCONNECTED', 'WhatsApp is always available: each company brings its own number');
   const wa = await b.req('POST', '/integrations/whatsapp/connect', {});
   assert.equal(wa.status, 400);
   assert.doesNotMatch(wa.body.error, /WHATSAPP_/);

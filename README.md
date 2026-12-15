@@ -135,7 +135,7 @@ Status is `CONNECTED` **only** after the provider's API accepted the credentials
 
 **Facebook / Instagram / Meta Ads** — Meta app with Facebook Login + Marketing API; scopes `ads_read, business_management, pages_show_list, pages_read_engagement, read_insights, instagram_basic, instagram_manage_insights` (App Review needed for production). Redirect URI: `{APP_URL}/api/integrations/oauth/meta/callback`. Set `META_APP_ID`, `META_APP_SECRET`. Ad accounts sync daily campaign insights (impressions, reach, clicks, spend, conversions from actions); Pages and linked Instagram Business accounts sync organic follower/media snapshots. Instagram shows as connected only when the API returns a linked Instagram Business account.
 
-**WhatsApp Business (Cloud API)** — System‑user token with `whatsapp_business_messaging` + `whatsapp_business_management`, phone number ID, WABA ID, app secret and a verify token. *Connect* verifies the phone number via the Graph API. Messages are sent only from the Integrations page, using approved templates, after an explicit confirmation dialog (`confirm: true` is required by the API). Webhook: `GET/POST {APP_URL}/api/webhooks/whatsapp` (verify token handshake + `X-Hub-Signature-256` HMAC check) stores inbound messages and delivery statuses. No unofficial automation is used.
+**WhatsApp Business (Cloud API)** — nothing in `server/.env`: **each company connects its own number** from Integrations with its phone number ID, WhatsApp Business Account ID and a system-user token (`whatsapp_business_messaging` + `whatsapp_business_management`). The details are checked with Meta before anything is saved, and the token and app secret are stored encrypted (AES-256-GCM) and never shown again. Messages are sent only from the Integrations page, using approved templates, after an explicit confirmation (`confirm: true` is required by the API). To receive replies, each company has its own webhook, `GET/POST {APP_URL}/api/webhooks/whatsapp/<id>`, checked with that company's verify token and app secret (`X-Hub-Signature-256`), and it can only write to that company. No unofficial automation is used.
 
 **Setup:** step-by-step (Arabic) in `INTEGRATIONS-SETUP.md`; `server/set-integrations.ps1` saves the credentials with secrets typed hidden.
 
@@ -182,7 +182,7 @@ client/
 
 ```bash
 npm run dev:api        # in one terminal, with demo data seeded
-npm test               # 62 API, security and company-isolation tests (server/test)
+npm test               # 68 API, security and company-isolation tests (server/test)
 ```
 They cover authentication and CSRF, public sign-up with admin approval and closing sign-up, role permissions, dashboard calculations, campaign scoping for employees and clients, CRUD + PATCH semantics + budget maths + audit log, client portal isolation, privilege escalation, report and file exports (PDF/XLSX/CSV), import validation and duplicate detection, honest integration/AI status, and scoped global search, the email sign-in code (2FA) and the password-reset code.
 
@@ -216,6 +216,6 @@ They drive the real interface: sign-in (right and wrong password), redirect to s
 
 ### What still needs your input
 - **AI**: set `AI_API_KEY` (and optionally `AI_MODEL`) — then restart the API.
-- **Google Ads / Meta / WhatsApp**: create the developer apps and credentials listed above; the code paths are implemented but could not be exercised against the live APIs without credentials.
+- **Google Ads / Meta**: create the developer apps and credentials listed above; the code paths are implemented but could not be exercised against the live APIs without credentials.
 - **Email delivery**: set the SMTP settings with `server/set-smtp.ps1`. Password-reset codes, sign-in codes, budget alerts and the weekly summary all use it.
-- **WhatsApp webhooks** require a public HTTPS URL.
+- **WhatsApp**: each company enters its own number in Integrations. Tested against a simulated Meta API, not yet with a live number. Receiving replies needs a public HTTPS URL.
