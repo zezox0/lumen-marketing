@@ -4,6 +4,7 @@ import { prisma } from './db/prisma.js';
 import { aiStatus } from './ai/index.js';
 import { mailConfigured, verifyMailer } from './services/mail/mailer.js';
 import { maybeSendWeekly } from './services/weekly.js';
+import { runDailySync } from './integrations/autoSync.js';
 
 const app = createApp();
 
@@ -30,6 +31,8 @@ const cleanup = async () => {
   ]).catch((e) => console.error('cleanup failed', e.message));
   // Sunday weekly summary for admins and managers (sends at most once a week).
   await maybeSendWeekly().catch((e) => console.error('weekly summary failed', e.message));
+  // Connected ad accounts: once a day per company, from 6:00 its own time.
+  await runDailySync().catch((e) => console.error('daily sync failed', e.message));
 };
 cleanup();
 setInterval(cleanup, 3600 * 1000).unref();

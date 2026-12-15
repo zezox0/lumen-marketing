@@ -212,4 +212,11 @@ export default {
   'This phone number does not belong to this WhatsApp Business Account. Check both IDs.': 'هذا الرقم لا يتبع حساب واتساب للأعمال هذا. راجع المعرّفين.',
   'Could not reach WhatsApp. Please try again in a minute.': 'تعذّر الاتصال بواتساب. حاول مرة أخرى بعد دقيقة.',
   'WhatsApp: connect your own business number, send templates approved by Meta and receive your customers’ replies.': 'واتساب: اربط رقم نشاطك، وأرسل القوالب المعتمدة من Meta، واستقبل ردود عملائك.',
+
+  // Daily automatic sync
+  'Updates by itself every day': 'تتحدّث تلقائيًا كل يوم',
+  'Choose accounts in “Configure” to start the daily sync': 'اختر الحسابات من «ضبط» لتبدأ المزامنة اليومية',
+  'The connection has expired. Connect the account again.': 'انتهت صلاحية الربط. اربط الحساب مرة أخرى.',
+  'The daily sync did not work. We will try again in an hour.': 'لم تنجح المزامنة اليومية. سنحاول مرة أخرى خلال ساعة.',
+  'A sync is already running. Please wait a moment.': 'هناك مزامنة قيد التشغيل. انتظر لحظات.',
 };

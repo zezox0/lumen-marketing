@@ -99,8 +99,8 @@ async function accessToken(p) {
   if (!row || row.status !== 'CONNECTED' || !row.accessTokenEnc) throw badRequest('Integration is not connected');
   if (row.tokenExpiresAt && row.tokenExpiresAt < new Date(Date.now() + 60000)) {
     if (!row.refreshTokenEnc || !p.refresh) {
-      await prisma.integration.update({ where: { id: row.id }, data: { status: 'ERROR', lastError: 'Access token expired. Reconnect the account.' } });
-      throw badRequest('Access token expired. Reconnect the account.');
+      await prisma.integration.update({ where: { id: row.id }, data: { status: 'ERROR', lastError: RECONNECT } });
+      throw badRequest(RECONNECT);
     }
     const t = await p.refresh(decrypt(row.refreshTokenEnc));
     await prisma.integration.update({ where: { id: row.id }, data: { accessTokenEnc: encrypt(t.accessToken), tokenExpiresAt: t.expiresAt } });
@@ -226,13 +226,23 @@ async function storeMetrics(source, externalSource, platform, rows, userId) {
   return { campaigns: campaignIds.size, metrics };
 }
 
+/** Shown to the company when the provider no longer accepts the saved login. */
+export const RECONNECT = 'The connection has expired. Connect the account again.';
+const loginExpired = (err) => err.message === RECONNECT || err.body?.error?.code === 190 || err.body?.error === 'invalid_grant' || (err.body && err.status === 401);
+
 export async function sync(slug, userId) {
   const p = providerFor(slug);
   const row = await prisma.integration.findUnique({ where: byProvider(p.key), include: { accounts: true } });
   if (!row || row.status !== 'CONNECTED') throw badRequest('Connect the integration before syncing');
   const selected = row.accounts.filter((a) => a.selected);
   if (!selected.length) throw badRequest('Select at least one account to sync');
-  await prisma.integration.update({ where: { id: row.id }, data: { lastSyncStatus: 'running' } });
+  // Claimed in one step, so the daily sync and a person pressing "Sync now" can't import the same
+  // campaign twice. A claim older than 30 minutes is from a server that stopped half way.
+  const claimed = await prisma.integration.updateMany({
+    where: { id: row.id, OR: [{ lastSyncStatus: null }, { lastSyncStatus: { not: 'running' } }, { updatedAt: { lt: new Date(Date.now() - 30 * 60 * 1000) } }] },
+    data: { lastSyncStatus: 'running' },
+  });
+  if (!claimed.count) throw new HttpError(409, 'A sync is already running. Please wait a moment.');
   try {
     const token = await accessToken(p);
     const totals = { campaigns: 0, metrics: 0, accounts: 0 };
@@ -252,6 +262,10 @@ export async function sync(slug, userId) {
     await prisma.integration.update({ where: { id: row.id }, data: { lastSyncAt: new Date(), lastSyncStatus: 'success', lastError: null } });
     return totals;
   } catch (err) {
+    if (loginExpired(err)) {
+      await prisma.integration.update({ where: { id: row.id }, data: { status: 'ERROR', lastSyncStatus: 'failed', lastError: RECONNECT } });
+      throw new HttpError(400, RECONNECT);
+    }
     await prisma.integration.update({ where: { id: row.id }, data: { lastSyncStatus: 'failed', lastError: err.message } });
     throw new HttpError(502, `Sync failed: ${err.message}`);
   }

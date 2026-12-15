@@ -60,7 +60,7 @@ Data lives in `%LOCALAPPDATA%\mysql84\data`; the root password is in `%LOCALAPPD
 - **Reports & analytics** — 10 report types with filters, charts, tables, print view, PDF/XLSX/CSV export, saved reports, and approval for the client portal. Performance analytics split every number by data source.
 - **Import/export** — xlsx/csv export for campaigns, audiences, clients, employees, tasks, budgets, expenses and reports; guided import (upload → column mapping → validation with errors and duplicate detection → confirm → summary) for campaigns, audiences, clients, tasks and expenses, plus downloadable templates.
 - **AI assistant** — full page with history (create, rename, delete, clear, search), streaming Markdown answers, copy/retry/stop, and a floating panel (Ctrl+J) that knows the current page.
-- **Integrations center** — Google Ads, Facebook & Meta Ads, Instagram, WhatsApp Business; connect/disconnect/configure/sync with verified status only.
+- **Integrations center** — Google Ads, Facebook & Meta Ads, Instagram, WhatsApp Business; connect/disconnect/configure/sync with verified status only. Connected ad accounts sync by themselves once a day (from 6:00 company time; `server/src/integrations/autoSync.js`), and managers are told if a login expires.
 - **Client portal** — a separate, restricted workspace for client accounts.
 - **Public landing page** (`/welcome`) — what the platform does, features, how it works, security and FAQ, with sign-in and sign-up. Visitors who open `/` while signed out land here.
 - **Self-service sign-up** (`/register`) — visitors request an account; it is created **inactive with the read-only Employee role** and an admin/manager is notified. It appears under *Employees → Pending approval*, and it can sign in only after someone approves it. Admins can switch public sign-up off in *Settings → Company*. The API answers the same way whether or not the email is already registered, so it can't be used to discover accounts.
@@ -182,7 +182,7 @@ client/
 
 ```bash
 npm run dev:api        # in one terminal, with demo data seeded
-npm test               # 68 API, security and company-isolation tests (server/test)
+npm test               # 73 API, security and company-isolation tests (server/test)
 ```
 They cover authentication and CSRF, public sign-up with admin approval and closing sign-up, role permissions, dashboard calculations, campaign scoping for employees and clients, CRUD + PATCH semantics + budget maths + audit log, client portal isolation, privilege escalation, report and file exports (PDF/XLSX/CSV), import validation and duplicate detection, honest integration/AI status, and scoped global search, the email sign-in code (2FA) and the password-reset code.
 
