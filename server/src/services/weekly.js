@@ -1,4 +1,5 @@
-import { prisma } from '../db/prisma.js';
+import { prisma, basePrisma } from '../db/prisma.js';
+import { tenant } from '../db/tenant.js';
 import { env } from '../config/env.js';
 import { loadUser } from '../middleware/auth.js';
 import { campaignsNeedingAttention } from './insights.js';
@@ -29,7 +30,7 @@ export async function weeklyFacts(now = new Date()) {
     prisma.task.count({ where: { status: 'COMPLETED', completedAt: { gte: from } } }),
     prisma.task.count({ where: { status: { not: 'COMPLETED' }, dueDate: { lt: now } } }),
     prisma.campaign.count({ where: { status: 'ACTIVE' } }),
-    prisma.companySettings.findUnique({ where: { id: 1 }, select: { companyName: true, currency: true } }),
+    prisma.companySettings.findUnique({ where: { id: tenant.companyId() }, select: { companyName: true, currency: true } }),
   ]);
   const names = new Map((await prisma.campaign.findMany({ where: { id: { in: byCampaign.map((b) => b.campaignId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
   const admin = await prisma.user.findFirst({ where: { isActive: true, role: { key: 'ADMIN' } }, select: { id: true } });
@@ -116,9 +117,19 @@ export async function sendWeeklySummary({ onlyUserId } = {}) {
   return { facts, advice, recipients: people.length, emailed, skipped: skipped.length };
 }
 
-/** Sunday from 9:00 in the company's time zone (Settings → Company), once a week. Checked hourly by the server. */
+/** Checked hourly by the server: each active company gets its summary on its own Sunday morning. */
 export async function maybeSendWeekly(now = new Date()) {
-  const tz = (await prisma.companySettings.findUnique({ where: { id: 1 }, select: { timezone: true } }))?.timezone || 'UTC';
+  const companies = await basePrisma.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true } });
+  let sent = 0;
+  for (const c of companies) {
+    try { if (await tenant.run({ companyId: c.id }, () => maybeSendWeeklyForCompany(now))) sent++; } catch (e) { console.error(`[weekly] company #${c.id} failed:`, e.message); }
+  }
+  return sent;
+}
+
+/** Sunday from 9:00 in the company's time zone (Settings → Company), once a week. */
+async function maybeSendWeeklyForCompany(now) {
+  const tz = (await prisma.companySettings.findUnique({ where: { id: tenant.companyId() }, select: { timezone: true } }))?.timezone || 'UTC';
   let fmt;
   try { fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', hour: 'numeric', hourCycle: 'h23' }); } catch { fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }); }
   const parts = Object.fromEntries(fmt.formatToParts(now).map((p) => [p.type, p.value]));

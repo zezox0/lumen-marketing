@@ -7,6 +7,70 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ───────────────────────────── Companies (workspaces) ─────────────────────────────
+
+enum CompanyStatus {
+  /// Owner signed up but has not confirmed their email yet.
+  PENDING
+  ACTIVE
+  /// Blocked by the platform admin: nobody in it can sign in.
+  SUSPENDED
+}
+
+/// A company workspace. Its data is invisible to every other company.
+model Company {
+  id             Int           @id @default(autoincrement())
+  name           String        @db.VarChar(160)
+  /// Code employees type when they ask to join (e.g. LUM-7K3Q).
+  joinCode       String        @unique @db.VarChar(16)
+  status         CompanyStatus @default(ACTIVE)
+  ownerId        Int?
+  /// Next staff number to hand out (EMP-0001, EMP-0002, …).
+  nextEmployeeNo Int           @default(1)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  settings     CompanySettings?
+  users        User[]
+  clients      Client[]
+  campaigns    Campaign[]
+  audiences    Audience[]
+  teams        Team[]
+  tasks        Task[]
+  expenses     Expense[]
+  contents     MarketingContent[]
+  events       CalendarEvent[]
+  reports      Report[]
+  integrations Integration[]
+  waMessages   WhatsAppMessage[]
+  activities   ActivityLog[]
+  importJobs   ImportJob[]
+  exportJobs   ExportJob[]
+  invitations  Invitation[]
+
+  @@index([status])
+  @@map("companies")
+}
+
+/// Email invitation to join a company. Only a hash of the link token is stored.
+model Invitation {
+  id          Int       @id @default(autoincrement())
+  companyId   Int
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  email       String    @db.VarChar(191)
+  roleKey     RoleKey
+  tokenHash   String    @unique @db.VarChar(128)
+  invitedById Int?
+  invitedBy   User?     @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: SetNull)
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([companyId, email])
+  @@map("invitations")
+}
+
 // ───────────────────────────── Identity & access ─────────────────────────────
 
 enum RoleKey {
@@ -63,6 +127,9 @@ model UserPermission {
 
 model User {
   id                Int       @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId         Int
+  company           Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   email             String    @unique @db.VarChar(191)
   username          String    @unique @db.VarChar(64)
   passwordHash      String    @db.VarChar(255)
@@ -83,6 +150,10 @@ model User {
   notificationPrefs Json?
   /// Sign-in needs a 6-digit code sent to the user's email after the password.
   twoFactorEnabled  Boolean   @default(false)
+  /// Staff number inside the company, shown as EMP-0012. Clients don't get one.
+  employeeNo        Int?
+  /// Platform operator (sees every company). Temporary: for the graduation demo.
+  isPlatformAdmin   Boolean   @default(false)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -93,6 +164,7 @@ model User {
   resetTokens         PasswordResetToken[]
   resetOtps           PasswordResetOtp[]
   loginChallenges     LoginChallenge[]
+  sentInvitations     Invitation[]         @relation("InvitationSender")
   assignments         CampaignAssignment[]
   teamMemberships     TeamMember[]
   ledTeams            Team[]               @relation("TeamLead")
@@ -109,6 +181,7 @@ model User {
   calendarEvents      CalendarEvent[]
   reports             Report[]
 
+  @@unique([companyId, employeeNo])
   @@index([roleId])
   @@index([clientId])
   @@map("users")
@@ -163,6 +236,8 @@ model PasswordResetOtp {
 /// The id is the opaque challenge handle the browser holds; only an HMAC of the code is stored.
 model LoginChallenge {
   id         String    @id @default(cuid())
+  /// "login" = two-step sign-in, "signup" = confirming a new company owner's email.
+  purpose    String    @default("login") @db.VarChar(16)
   userId     Int
   codeHash   String    @db.VarChar(128)
   attempts   Int       @default(0)
@@ -188,6 +263,9 @@ enum ClientStatus {
 
 model Client {
   id          Int          @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId   Int
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name        String       @db.VarChar(128)
   companyName String?      @db.VarChar(160)
   email       String?      @db.VarChar(191)
@@ -270,6 +348,9 @@ enum Platform {
 
 model Campaign {
   id                    Int            @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId             Int
+  company               Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name                  String         @db.VarChar(160)
   description           String?        @db.Text
   type                  CampaignType   @default(OTHER)
@@ -389,6 +470,9 @@ enum AudienceSegment {
 
 model Audience {
   id               Int             @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId        Int
+  company          Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name             String          @db.VarChar(160)
   description      String?         @db.Text
   segmentType      AudienceSegment @default(CUSTOM)
@@ -430,7 +514,10 @@ model CampaignAudience {
 
 model Team {
   id          Int          @id @default(autoincrement())
-  name        String       @unique @db.VarChar(128)
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId   Int
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String       @db.VarChar(128)
   description String?      @db.VarChar(255)
   color       String?      @db.VarChar(16)
   leadId      Int?
@@ -440,6 +527,7 @@ model Team {
   members     TeamMember[]
   campaigns   Campaign[]
 
+  @@unique([companyId, name])
   @@map("teams")
 }
 
@@ -471,6 +559,9 @@ enum Priority {
 
 model Task {
   id          Int        @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId   Int
+  company     Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title       String     @db.VarChar(200)
   description String?    @db.Text
   campaignId  Int?
@@ -513,6 +604,9 @@ enum ExpenseCategory {
 
 model Expense {
   id                Int             @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId         Int
+  company           Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   campaignId        Int
   category          ExpenseCategory @default(OTHER)
   amount            Decimal         @db.Decimal(14, 2)
@@ -559,6 +653,9 @@ enum ContentStatus {
 
 model MarketingContent {
   id          Int           @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId   Int
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title       String        @db.VarChar(200)
   type        ContentType   @default(POST)
   status      ContentStatus @default(IDEA)
@@ -607,6 +704,9 @@ enum EventType {
 
 model CalendarEvent {
   id          Int       @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId   Int
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title       String    @db.VarChar(200)
   description String?   @db.Text
   type        EventType @default(EVENT)
@@ -629,6 +729,9 @@ model CalendarEvent {
 
 model Report {
   id            Int      @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId     Int
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title         String   @db.VarChar(200)
   type          String   @db.VarChar(64)
   filters       Json?
@@ -661,7 +764,10 @@ enum IntegrationStatus {
 
 model Integration {
   id              Int                  @id @default(autoincrement())
-  provider        IntegrationProvider  @unique
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId       Int
+  company         Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  provider        IntegrationProvider
   status          IntegrationStatus    @default(DISCONNECTED)
   accessTokenEnc  String?              @db.Text
   refreshTokenEnc String?              @db.Text
@@ -678,6 +784,7 @@ model Integration {
   updatedAt       DateTime             @updatedAt
   accounts        IntegrationAccount[]
 
+  @@unique([companyId, provider])
   @@map("integrations")
 }
 
@@ -709,6 +816,9 @@ model OAuthState {
 
 model WhatsAppMessage {
   id          Int      @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId   Int
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   direction   String   @db.VarChar(8)
   waMessageId String?  @unique @db.VarChar(128)
   phone       String   @db.VarChar(32)
@@ -758,6 +868,9 @@ model AiMessage {
 
 model ActivityLog {
   id          Int      @id @default(autoincrement())
+  /// Null for events with no known account (e.g. a failed sign-in with an unknown email).
+  companyId   Int?
+  company     Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
   userId      Int?
   action      String   @db.VarChar(64)
   entityType  String   @db.VarChar(48)
@@ -777,6 +890,9 @@ model ActivityLog {
 
 model ImportJob {
   id          Int      @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId   Int
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   entity      String   @db.VarChar(32)
   fileName    String   @db.VarChar(255)
   status      String   @db.VarChar(16)
@@ -793,6 +909,9 @@ model ImportJob {
 
 model ExportJob {
   id          Int      @id @default(autoincrement())
+  /// Workspace this row belongs to. Every query is filtered by it automatically (src/db/tenant.js).
+  companyId   Int
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   entity      String   @db.VarChar(32)
   format      String   @db.VarChar(8)
   rowCount    Int      @default(0)
@@ -819,7 +938,9 @@ model Notification {
 }
 
 model CompanySettings {
-  id                     Int      @id @default(1)
+  /// Same value as the company id: one settings row per company.
+  id                     Int      @id
+  company                Company  @relation(fields: [id], references: [id], onDelete: Cascade)
   companyName            String   @default("Lumen Marketing") @db.VarChar(160)
   logoPath               String?  @db.VarChar(255)
   email                  String?  @db.VarChar(191)
@@ -829,7 +950,7 @@ model CompanySettings {
   currency               String   @default("USD") @db.VarChar(8)
   timezone               String   @default("UTC") @db.VarChar(64)
   budgetWarningThreshold Int      @default(80)
-  /// When true, visitors can request an account from the public site; an admin must approve it.
+  /// When true, people can ask to join this company with its join code; the owner approves them.
   allowSignup            Boolean  @default(true)
   updatedAt              DateTime @updatedAt
 

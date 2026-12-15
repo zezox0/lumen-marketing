@@ -184,14 +184,20 @@ test('global search is scoped', async () => {
   assert.ok(a.body.results.length > 0);
 });
 
-test('public sign-up creates a pending account that needs admin approval', async () => {
+test('joining with the company code creates a pending account that the owner approves', async () => {
   const anon = new Session();
   await anon.req('GET', '/auth/me');
   const pub = await anon.req('GET', '/auth/public');
   assert.equal(pub.status, 200);
-  assert.equal(typeof pub.body.allowSignup, 'boolean');
+  const { joinCode } = (await admin.req('GET', '/settings/join-code')).body;
+  assert.match(joinCode, /^[A-Z0-9]{3,4}-[A-Z0-9]{4}$/);
+  const look = await anon.req('GET', `/auth/company-code/${joinCode.toLowerCase().replace('-', ' ')}`);
+  assert.equal(look.body.found, true, 'code is forgiving about case and separators');
+  assert.equal((await anon.req('GET', '/auth/company-code/ZZZZ-ZZZZ')).status, 404);
   const stamp = Date.now();
-  const body = { fullName: 'Test Signup', email: `signup${stamp}@example.com`, username: `signup${stamp}`, password: 'Signuptest123', acceptTerms: true, language: 'ar' };
+  const body = { accountType: 'employee', companyCode: joinCode, fullName: 'Test Signup', email: `signup${stamp}@example.com`, username: `signup${stamp}`, password: 'Signuptest123', acceptTerms: true, language: 'ar' };
+  assert.equal((await anon.req('POST', '/auth/register', { ...body, companyCode: 'ZZZZ-ZZZZ' })).status, 400, 'unknown company code');
+  assert.equal((await anon.req('POST', '/auth/register', { ...body, accountType: undefined })).status, 400, 'must choose owner or employee');
   assert.equal((await anon.req('POST', '/auth/register', { ...body, password: 'weak' })).status, 400);
   assert.equal((await anon.req('POST', '/auth/register', { ...body, acceptTerms: false })).status, 400);
   { const r = await anon.req('POST', '/auth/register', body); assert.equal(r.status, 202, JSON.stringify(r.body)); }
@@ -205,20 +211,22 @@ test('public sign-up creates a pending account that needs admin approval', async
   const u = pending.body.items[0];
   assert.ok(u?.signupPending);
   assert.equal(u.role.key, 'EMPLOYEE');
-  assert.equal((await admin.req('PATCH', `/users/${u.id}`, { isActive: true })).status, 200);
+  assert.equal(u.employeeNo, null, 'no staff number until approved');
+  const approved = await admin.req('PATCH', `/users/${u.id}`, { isActive: true });
+  assert.equal(approved.status, 200);
+  assert.ok(approved.body.employeeNo > 0, 'approval hands out the next staff number');
   const ok = await new Session().login(body.username, body.password);
   assert.equal(ok.language, 'ar');
   assert.ok(!ok.permissions.includes('create_campaigns'), 'self-registered users start read-only');
   assert.equal((await admin.req('DELETE', `/users/${u.id}`)).status, 200);
 });
 
-test('sign-up can be closed by an administrator', async () => {
-  const company = (await admin.req('GET', '/settings/company')).body;
-  const base = { companyName: company.companyName, currency: company.currency, timezone: company.timezone, budgetWarningThreshold: company.budgetWarningThreshold };
-  assert.equal((await admin.req('PATCH', '/settings/company', { ...base, allowSignup: false })).status, 200);
+test('join requests can be closed by the owner', async () => {
+  const { joinCode } = (await admin.req('GET', '/settings/join-code')).body;
+  assert.equal((await admin.req('PATCH', '/settings/join-code', { allowSignup: false })).status, 200);
   const anon = new Session();
   await anon.req('GET', '/auth/me');
-  const r = await anon.req('POST', '/auth/register', { fullName: 'Closed', email: 'closed@example.com', username: 'closed.user', password: 'Signuptest123', acceptTerms: true });
+  const r = await anon.req('POST', '/auth/register', { accountType: 'employee', companyCode: joinCode, fullName: 'Closed', email: 'closed@example.com', username: 'closed.user', password: 'Signuptest123', acceptTerms: true });
   assert.equal(r.status, 400);
-  assert.equal((await admin.req('PATCH', '/settings/company', { ...base, allowSignup: true })).status, 200);
+  assert.equal((await admin.req('PATCH', '/settings/join-code', { allowSignup: true })).status, 200);
 });

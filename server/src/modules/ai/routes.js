@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { tenant } from '../../db/tenant.js';
 import { z } from 'zod';
 import { prisma } from '../../db/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
@@ -95,12 +96,12 @@ function sse(res) {
 }
 
 async function companyName() {
-  const s = await prisma.companySettings.findUnique({ where: { id: 1 }, select: { companyName: true } });
+  const s = await prisma.companySettings.findUnique({ where: { id: tenant.companyId() }, select: { companyName: true } });
   return s?.companyName ?? 'the company';
 }
 
 async function companyCurrency() {
-  const s = await prisma.companySettings.findUnique({ where: { id: 1 }, select: { currency: true } });
+  const s = await prisma.companySettings.findUnique({ where: { id: tenant.companyId() }, select: { currency: true } });
   return s?.currency || 'USD';
 }
 

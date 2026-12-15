@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tenant } from '../../db/tenant.js';
 import { prisma } from '../../db/prisma.js';
 import { parseBody, parsePatch, toInt, notFound, badRequest } from '../../utils/http.js';
 import { listParams, paged, enumFilter, intOrUndef, zOptStr, num, round2 } from '../../utils/query.js';
@@ -84,7 +85,7 @@ const RESERVED_MAIL = /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|example|test|inv
 function emailBudgetAlert(managers, campaign, f) {
   if (!mailConfigured()) return;
   (async () => {
-    const s = await prisma.companySettings.findUnique({ where: { id: 1 }, select: { companyName: true, currency: true } }).catch(() => null);
+    const s = await prisma.companySettings.findUnique({ where: { id: tenant.companyId() }, select: { companyName: true, currency: true } }).catch(() => null);
     const link = `${env.CLIENT_URL}/campaigns/${campaign.id}?tab=budget`;
     for (const m of managers.filter((x) => x.email && !RESERVED_MAIL.test(x.email))) {
       const mail = budgetAlertEmail({ name: m.fullName, campaign: campaign.name, state: f.budgetState, utilization: f.utilization, budget: f.budget, spent: f.spent, remaining: f.remaining, currency: s?.currency ?? 'USD', link, appName: s?.companyName || 'Lumen', lang: m.language });

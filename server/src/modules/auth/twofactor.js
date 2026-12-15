@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { prisma } from '../../db/prisma.js';
+import { prisma, basePrisma } from '../../db/prisma.js';
 import { env } from '../../config/env.js';
 import { HttpError, parseBody, badRequest } from '../../utils/http.js';
 import { safeEqual } from '../../utils/crypto.js';
@@ -12,13 +12,13 @@ import { otpEmail } from '../../services/mail/templates.js';
 import { finishLogin, recentFailures, LOCKOUT } from './controller.js';
 
 /**
- * Two-step sign-in with a 6-digit email code.
+ * Emailed 6-digit codes that stand between a correct password and a session. Two purposes:
  *
- *   1. POST /auth/login            { identifier, password } → { twoFactor: true, challengeId, … } (no session yet)
- *   2. POST /auth/login/verify     { challengeId, code }    → session cookie + user
- *      POST /auth/login/resend     { challengeId }          → a new code for the same challenge
+ *   login   two-step sign-in   POST /auth/login → { twoFactor, challengeId } → POST /auth/login/verify
+ *   signup  new company owner  POST /auth/register → { verify, challengeId } → POST /auth/register/verify
  *
- * A wrong code counts as a failed login, so it feeds the same per-account lockout as a wrong password.
+ * Both share the rules below. A wrong code counts as a failed login, so it feeds the same
+ * per-account lockout as a wrong password. Only an HMAC of each code is stored.
  */
 export const TWO_FACTOR = {
   ttlMs: 5 * 60 * 1000,
@@ -33,109 +33,129 @@ const hashCode = (challengeId, code) => crypto.createHmac('sha256', key).update(
 const newCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
 
 const BAD_CODE = 'That code is incorrect or has expired. Check the newest email or sign in again.';
-const MAIL_DOWN = 'Two-step verification needs email, and email is not set up on the server. Contact your administrator.';
+export const MAIL_DOWN = 'Two-step verification needs email, and email is not set up on the server. Contact your administrator.';
+const SEND_FAILED = {
+  login: 'We could not send your sign-in code. Please try again in a minute.',
+  signup: 'We could not send your confirmation code. Please try again in a minute.',
+};
 
-async function appName() {
-  const s = await prisma.companySettings.findUnique({ where: { id: 1 }, select: { companyName: true } }).catch(() => null);
+/** The name in the email: the user's company, or the platform for a company still being created. */
+async function appName(user) {
+  const s = await basePrisma.companySettings.findUnique({ where: { id: user.companyId }, select: { companyName: true } }).catch(() => null);
   return s?.companyName || 'Lumen';
 }
 
-/** The password was right: the person already knows the account exists, so the code is sent before replying. */
-async function sendCode(req, user, code) {
-  const mail = otpEmail({ name: user.fullName, code, minutes: TWO_FACTOR.ttlMs / 60000, appName: await appName(), lang: user.language, purpose: 'login' });
+async function sendCode(req, user, code, purpose) {
+  const mail = otpEmail({ name: user.fullName, code, minutes: TWO_FACTOR.ttlMs / 60000, appName: purpose === 'signup' ? 'Lumen' : await appName(user), lang: user.language, purpose });
   try {
     await sendMail({ to: user.email, ...mail });
   } catch (err) {
-    console.error(`[2fa] email delivery failed for user #${user.id}: ${err.code ?? ''} ${err.message}`);
+    console.error(`[${purpose} code] email delivery failed for user #${user.id}: ${err.code ?? ''} ${err.message}`);
     securityEvent(req, 'otp_email_failed', { targetUserId: user.id, reason: String(err.code ?? err.message).slice(0, 80) });
-    throw new HttpError(503, 'We could not send your sign-in code. Please try again in a minute.');
+    throw new HttpError(503, SEND_FAILED[purpose]);
   }
 }
 
-const maskEmail = (email) => email.replace(/^(.)[^@]*(@.*)$/, (_, a, b) => `${a}•••${b}`);
+export const maskEmail = (email) => email.replace(/^(.)[^@]*(@.*)$/, (_, a, b) => `${a}•••${b}`);
 
-/** Called by login() after the password checks out for an account with two-step verification on. */
-export async function startChallenge(req, res, user) {
+/** Creates a challenge for `user`, emails its code and returns what the browser needs for the next step. */
+export async function createChallenge(req, user, purpose = 'login') {
   if (!mailConfigured()) {
-    console.error('[2fa] SMTP is not configured: set SMTP_* in server/.env (server/set-smtp.ps1)');
+    console.error('[codes] SMTP is not configured: set SMTP_* in server/.env (server/set-smtp.ps1)');
     throw new HttpError(503, MAIL_DOWN);
   }
-  const recent = await prisma.loginChallenge.count({ where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 3600 * 1000) } } });
+  const recent = await basePrisma.loginChallenge.count({ where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 3600 * 1000) } } });
   if (recent >= TWO_FACTOR.maxPerHour) {
-    securityEvent(req, 'otp_hourly_cap', { targetUserId: user.id, reason: 'sign-in codes' });
+    securityEvent(req, 'otp_hourly_cap', { targetUserId: user.id, reason: `${purpose} codes` });
     throw new HttpError(429, 'Too many sign-in codes were requested. Try again later.');
   }
   // Only the newest challenge works.
-  await prisma.loginChallenge.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: new Date() } });
+  await basePrisma.loginChallenge.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: new Date() } });
   const id = crypto.randomUUID();
   const code = newCode();
-  await prisma.loginChallenge.create({ data: { id, userId: user.id, codeHash: hashCode(id, code), expiresAt: new Date(Date.now() + TWO_FACTOR.ttlMs), ip: req.ip?.slice(0, 64) } });
+  await basePrisma.loginChallenge.create({ data: { id, purpose, userId: user.id, codeHash: hashCode(id, code), expiresAt: new Date(Date.now() + TWO_FACTOR.ttlMs), ip: req.ip?.slice(0, 64) } });
   try {
-    await sendCode(req, user, code);
+    await sendCode(req, user, code, purpose);
   } catch (err) {
-    await prisma.loginChallenge.update({ where: { id }, data: { consumedAt: new Date() } }).catch(() => {});
+    await basePrisma.loginChallenge.update({ where: { id }, data: { consumedAt: new Date() } }).catch(() => {});
     throw err;
   }
-  await logActivity(req, { action: 'login_code_sent', entityType: 'auth', entityId: user.id, description: `Sign-in code emailed to ${user.fullName}`, userId: user.id });
-  res.json({ twoFactor: true, challengeId: id, email: maskEmail(user.email), expiresIn: TWO_FACTOR.ttlMs / 1000, resendAfter: TWO_FACTOR.resendMs / 1000 });
+  await logActivity(req, { action: purpose === 'signup' ? 'signup_code_sent' : 'login_code_sent', entityType: 'auth', entityId: user.id, description: `${purpose === 'signup' ? 'Confirmation' : 'Sign-in'} code emailed to ${user.fullName}`, userId: user.id });
+  return challengeReply(id, user.email);
+}
+
+/** Same shape as a real challenge; used when we must not reveal that an email is taken. */
+export const challengeReply = (id, email) => ({ challengeId: id, email: maskEmail(email), expiresIn: TWO_FACTOR.ttlMs / 1000, resendAfter: TWO_FACTOR.resendMs / 1000 });
+
+/** Called by login() after the password checks out for an account with two-step verification on. */
+export async function startChallenge(req, res, user) {
+  res.json({ twoFactor: true, ...(await createChallenge(req, user, 'login')) });
 }
 
 const zChallenge = z.string().uuid();
+const zVerify = z.object({ challengeId: zChallenge, code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') });
 
-async function openChallenge(challengeId) {
-  const ch = await prisma.loginChallenge.findUnique({ where: { id: challengeId }, include: { user: true } });
-  if (!ch || ch.consumedAt || ch.expiresAt < new Date() || !ch.user.isActive) return null;
+async function openChallenge(challengeId, purpose) {
+  const ch = await basePrisma.loginChallenge.findUnique({ where: { id: challengeId }, include: { user: true } });
+  if (!ch || ch.purpose !== purpose || ch.consumedAt || ch.expiresAt < new Date()) return null;
+  // A sign-in challenge needs an active account; a sign-up challenge is what activates it.
+  if (purpose === 'login' && !ch.user.isActive) return null;
   return ch;
 }
 
-export async function verifyLogin(req, res) {
-  const { challengeId, code } = parseBody(
-    z.object({ challengeId: zChallenge, code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }),
-    req.body,
-  );
-  const ch = await openChallenge(challengeId);
+/** Checks a code and consumes the challenge. Returns the challenge's user. Throws on any failure. */
+export async function verifyChallenge(req, body, purpose) {
+  const { challengeId, code } = parseBody(zVerify, body);
+  const ch = await openChallenge(challengeId, purpose);
   const valid = safeEqual(hashCode(challengeId, code), ch?.codeHash ?? '0'.repeat(64));
   if (!ch) {
-    securityEvent(req, 'otp_rejected', { reason: 'no active sign-in challenge' });
+    securityEvent(req, 'otp_rejected', { reason: `no active ${purpose} challenge` });
     throw badRequest(BAD_CODE);
   }
   if ((await recentFailures(ch.userId)) >= LOCKOUT.attempts) {
-    await prisma.loginChallenge.update({ where: { id: ch.id }, data: { consumedAt: new Date() } });
+    await basePrisma.loginChallenge.update({ where: { id: ch.id }, data: { consumedAt: new Date() } });
     throw new HttpError(423, 'Too many failed attempts. This account is locked for 15 minutes.');
   }
   // Count the attempt atomically before judging it, so parallel guesses can't exceed the cap.
-  const counted = await prisma.loginChallenge.updateMany({ where: { id: ch.id, consumedAt: null, attempts: { lt: TWO_FACTOR.maxAttempts } }, data: { attempts: { increment: 1 } } });
+  const counted = await basePrisma.loginChallenge.updateMany({ where: { id: ch.id, consumedAt: null, attempts: { lt: TWO_FACTOR.maxAttempts } }, data: { attempts: { increment: 1 } } });
   if (!counted.count) throw badRequest(BAD_CODE);
   if (!valid) {
-    await logActivity(req, { action: 'login_failed', entityType: 'auth', description: `Wrong sign-in code for ${ch.user.fullName}`, userId: ch.userId });
+    await logActivity(req, { action: 'login_failed', entityType: 'auth', description: `Wrong ${purpose === 'signup' ? 'confirmation' : 'sign-in'} code for ${ch.user.fullName}`, userId: ch.userId });
     if (ch.attempts + 1 >= TWO_FACTOR.maxAttempts) {
-      await prisma.loginChallenge.update({ where: { id: ch.id }, data: { consumedAt: new Date() } });
-      securityEvent(req, 'otp_locked', { targetUserId: ch.userId, reason: `${TWO_FACTOR.maxAttempts} wrong sign-in codes` });
+      await basePrisma.loginChallenge.update({ where: { id: ch.id }, data: { consumedAt: new Date() } });
+      securityEvent(req, 'otp_locked', { targetUserId: ch.userId, reason: `${TWO_FACTOR.maxAttempts} wrong ${purpose} codes` });
     } else {
       securityEvent(req, 'otp_wrong', { targetUserId: ch.userId, attempt: ch.attempts + 1 });
     }
     throw badRequest(BAD_CODE);
   }
-  const consumed = await prisma.loginChallenge.updateMany({ where: { id: ch.id, consumedAt: null }, data: { consumedAt: new Date() } });
+  const consumed = await basePrisma.loginChallenge.updateMany({ where: { id: ch.id, consumedAt: null }, data: { consumedAt: new Date() } });
   if (!consumed.count) throw badRequest(BAD_CODE);
-  await finishLogin(req, res, ch.user);
+  return ch.user;
 }
 
-export async function resendLogin(req, res) {
+export async function verifyLogin(req, res) {
+  const user = await verifyChallenge(req, req.body, 'login');
+  await finishLogin(req, res, user);
+}
+
+/** A new code for the same challenge (login or signup). */
+export async function resendCode(req, res, purpose) {
   const { challengeId } = parseBody(z.object({ challengeId: zChallenge }), req.body);
-  const ch = await openChallenge(challengeId);
-  if (!ch) throw badRequest('This sign-in has expired. Enter your password again.');
+  const ch = await openChallenge(challengeId, purpose);
+  if (!ch) throw badRequest(purpose === 'signup' ? 'This sign-up has expired. Please start again.' : 'This sign-in has expired. Enter your password again.');
   const wait = ch.lastSentAt.getTime() + TWO_FACTOR.resendMs - Date.now();
   if (wait > 0) throw new HttpError(429, 'Wait a minute before asking for a new code.');
-  if (ch.sends >= TWO_FACTOR.maxSends) throw badRequest('No more codes for this sign-in. Enter your password again.');
+  if (ch.sends >= TWO_FACTOR.maxSends) throw badRequest(purpose === 'signup' ? 'No more codes for this sign-up. Please start again.' : 'No more codes for this sign-in. Enter your password again.');
   const code = newCode();
-  await prisma.loginChallenge.update({
+  await basePrisma.loginChallenge.update({
     where: { id: ch.id },
     data: { codeHash: hashCode(ch.id, code), attempts: 0, sends: { increment: 1 }, lastSentAt: new Date(), expiresAt: new Date(Date.now() + TWO_FACTOR.ttlMs) },
   });
-  await sendCode(req, ch.user, code);
+  await sendCode(req, ch.user, code, purpose);
   res.json({ ok: true, expiresIn: TWO_FACTOR.ttlMs / 1000, resendAfter: TWO_FACTOR.resendMs / 1000 });
 }
+export const resendLogin = (req, res) => resendCode(req, res, 'login');
 
 /** Turn two-step verification on or off for yourself. Needs the current password. */
 export async function setTwoFactor(req, res) {
@@ -147,7 +167,7 @@ export async function setTwoFactor(req, res) {
   }
   if (enabled && !mailConfigured()) throw new HttpError(503, MAIL_DOWN);
   await prisma.user.update({ where: { id: user.id }, data: { twoFactorEnabled: enabled } });
-  if (!enabled) await prisma.loginChallenge.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: new Date() } });
+  if (!enabled) await basePrisma.loginChallenge.updateMany({ where: { userId: user.id, consumedAt: null }, data: { consumedAt: new Date() } });
   await logActivity(req, { action: enabled ? 'two_factor_enabled' : 'two_factor_disabled', entityType: 'user', entityId: user.id, description: `${user.fullName} turned two-step verification ${enabled ? 'on' : 'off'}` });
   res.json({ ok: true, twoFactorEnabled: enabled });
 }

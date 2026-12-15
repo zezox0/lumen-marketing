@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { takeEmployeeNo } from '../../services/company.js';
 import { z } from 'zod';
 import { prisma } from '../../db/prisma.js';
 import { parseBody, parsePatch, toInt, notFound, badRequest, forbidden } from '../../utils/http.js';
@@ -13,7 +14,7 @@ const ROLES = ['ADMIN', 'MANAGER', 'EMPLOYEE', 'CLIENT'];
 
 const publicUser = {
   id: true, email: true, username: true, fullName: true, phone: true, jobTitle: true, department: true,
-  avatarPath: true, isActive: true, signupPending: true, joinedAt: true, lastLoginAt: true, createdAt: true, clientId: true,
+  avatarPath: true, isActive: true, signupPending: true, employeeNo: true, joinedAt: true, lastLoginAt: true, createdAt: true, clientId: true,
   role: { select: { key: true, name: true } },
   client: { select: { id: true, name: true } },
 };
@@ -31,6 +32,11 @@ const userSchema = z.object({
   joinedAt: z.coerce.date().optional(),
   password: passwordSchema.optional(),
 });
+
+/** The company owner's account can't be demoted, deactivated or deleted by anyone. */
+function assertNotOwner(actor, targetId, what) {
+  if (actor.company?.ownerId === targetId) throw forbidden(`The company owner's account cannot be ${what}`);
+}
 
 function assertCanManageRole(actor, targetRole) {
   if (targetRole === 'ADMIN' && actor.role !== 'ADMIN') throw forbidden('Only administrators can manage administrator accounts');
@@ -137,8 +143,9 @@ export async function create(req, res) {
   if (!data.password) throw badRequest('Password is required', { fields: { password: 'Required' } });
   const role = await prisma.role.findUnique({ where: { key: data.role } });
   const { password, role: _r, ...fields } = data;
+  const employeeNo = data.role === 'CLIENT' ? null : await takeEmployeeNo(req.user.companyId);
   const u = await prisma.user.create({
-    data: { ...fields, clientId: data.role === 'CLIENT' ? data.clientId : null, roleId: role.id, passwordHash: await hashPassword(password) },
+    data: { ...fields, employeeNo, clientId: data.role === 'CLIENT' ? data.clientId : null, roleId: role.id, passwordHash: await hashPassword(password) },
     select: publicUser,
   });
   await logActivity(req, { action: 'employee_created', entityType: 'user', entityId: u.id, description: `Created ${data.role.toLowerCase()} account for ${u.fullName}` });
@@ -152,6 +159,7 @@ export async function update(req, res) {
   const data = parsePatch(userSchema.partial(), req.body);
   if (id === req.user.id && (data.role || data.isActive === false)) throw forbidden('You cannot change your own role or deactivate yourself');
   if (data.role) assertCanManageRole(req.user, data.role);
+  if ((data.role && data.role !== target.role.key) || data.isActive === false) assertNotOwner(req.user, id, data.isActive === false ? 'deactivated' : 'given another role');
   const nextRole = data.role ?? target.role.key;
   await validateClientLink(nextRole, data.clientId ?? target.clientId);
   if (target.role.key === 'ADMIN' && (data.role && data.role !== 'ADMIN' || data.isActive === false)) await assertNotLastAdmin(id);
@@ -161,6 +169,8 @@ export async function update(req, res) {
   if (nextRole !== 'CLIENT') patch.clientId = null;
   if (password) patch.passwordHash = await hashPassword(password);
   if (data.isActive === true) patch.signupPending = false;
+  // Staff get a number the first time they are active staff (e.g. an approved join request).
+  if (nextRole !== 'CLIENT' && !target.employeeNo && (data.isActive ?? target.isActive)) patch.employeeNo = await takeEmployeeNo(req.user.companyId);
   const u = await prisma.user.update({ where: { id }, data: patch, select: publicUser });
   if (data.isActive === false || password || role) await prisma.session.deleteMany({ where: { userId: id } });
   const action = data.isActive === false ? 'employee_deactivated' : data.isActive === true && !target.isActive ? 'employee_activated' : 'employee_updated';
@@ -180,6 +190,7 @@ async function assertNotLastAdmin(excludeId) {
 export async function remove(req, res) {
   const id = toInt(req.params.id);
   if (id === req.user.id) throw forbidden('You cannot delete your own account');
+  assertNotOwner(req.user, id, 'deleted');
   const target = await scopedUser(req.user, id);
   assertCanManageRole(req.user, target.role.key);
   if (target.role.key === 'ADMIN') await assertNotLastAdmin(id);

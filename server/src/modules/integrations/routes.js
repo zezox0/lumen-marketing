@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '../../db/prisma.js';
+import { prisma, basePrisma } from '../../db/prisma.js';
 import { env } from '../../config/env.js';
 import { requirePermission, requireStaff, requireAuth } from '../../middleware/auth.js';
 import { parseBody, badRequest, HttpError } from '../../utils/http.js';
@@ -65,7 +65,7 @@ integrationsRouter.post('/:slug/sync', async (req, res) => {
 
 // ── WhatsApp ────────────────────────────────────────────────────────────────
 async function requireWhatsAppConnected() {
-  const row = await prisma.integration.findUnique({ where: { provider: 'WHATSAPP' } });
+  const row = await prisma.integration.findUnique({ where: { companyId_provider: { companyId: req.user.companyId, provider: 'WHATSAPP' } } });
   if (row?.status !== 'CONNECTED' || whatsapp.missingEnv().length) throw badRequest('WhatsApp is not connected');
 }
 
@@ -119,14 +119,17 @@ webhooksRouter.post('/whatsapp', async (req, res) => {
       for (const change of entry.changes ?? []) {
         const v = change.value ?? {};
         for (const m of v.messages ?? []) {
-          await prisma.whatsAppMessage.upsert({
+          // The WhatsApp number in server/.env belongs to the company that connected it.
+          const owner = await basePrisma.integration.findFirst({ where: { provider: 'WHATSAPP', status: 'CONNECTED' }, orderBy: { connectedAt: 'desc' }, select: { companyId: true } });
+          if (!owner) continue;
+          await basePrisma.whatsAppMessage.upsert({
             where: { waMessageId: m.id },
-            create: { direction: 'in', waMessageId: m.id, phone: m.from, body: m.text?.body ?? `[${m.type}]`, status: 'received' },
+            create: { companyId: owner.companyId, direction: 'in', waMessageId: m.id, phone: m.from, body: m.text?.body ?? `[${m.type}]`, status: 'received' },
             update: {},
           });
         }
         for (const s of v.statuses ?? []) {
-          await prisma.whatsAppMessage.updateMany({ where: { waMessageId: s.id }, data: { status: s.status, error: s.errors?.[0]?.title ?? null } });
+          await basePrisma.whatsAppMessage.updateMany({ where: { waMessageId: s.id }, data: { status: s.status, error: s.errors?.[0]?.title ?? null } });
         }
       }
     }

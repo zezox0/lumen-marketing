@@ -42,15 +42,15 @@ const GENERIC_OK = {
 };
 const BAD_CODE = 'That code is incorrect or has expired. Check the newest email or request a new code.';
 
-async function appName() {
-  const s = await prisma.companySettings.findUnique({ where: { id: 1 }, select: { companyName: true } }).catch(() => null);
+async function appName(companyId) {
+  const s = await prisma.companySettings.findUnique({ where: { id: companyId }, select: { companyName: true } }).catch(() => null);
   return s?.companyName || 'Lumen';
 }
 
 /** Sends after the HTTP response so timing doesn't reveal whether the account exists. */
 function deliver(req, user, otpId, code) {
   (async () => {
-    const mail = otpEmail({ name: user.fullName, code, minutes: OTP.ttlMs / 60000, appName: await appName(), lang: user.language });
+    const mail = otpEmail({ name: user.fullName, code, minutes: OTP.ttlMs / 60000, appName: await appName(user.companyId), lang: user.language });
     await sendMail({ to: user.email, ...mail });
     console.info(`[password-reset] code emailed to user #${user.id}`);
   })().catch(async (err) => {
@@ -69,7 +69,7 @@ export async function forgotPassword(req, res) {
     throw new HttpError(503, 'Password reset by email is temporarily unavailable. Please contact your administrator.');
   }
 
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true, fullName: true, language: true, isActive: true } });
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true, fullName: true, language: true, isActive: true, companyId: true } });
   if (user?.isActive) {
     const now = Date.now();
     const recent = await prisma.passwordResetOtp.findMany({

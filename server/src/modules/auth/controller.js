@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { tenant } from '../../db/tenant.js';
 import { z } from 'zod';
 import { prisma } from '../../db/prisma.js';
 import { rotateCsrf } from '../../middleware/security.js';
@@ -59,6 +60,9 @@ export async function login(req, res) {
       ? 'Your account is waiting for administrator approval. You will be able to sign in once it is approved.'
       : 'This account has been deactivated. Contact your administrator.');
   }
+  const company = await prisma.company.findUnique({ where: { id: user.companyId }, select: { status: true } });
+  if (company?.status === 'PENDING') throw unauthorized('Confirm your email first: sign up again to get a new code.');
+  if (company?.status !== 'ACTIVE') throw unauthorized('This company workspace is suspended. Contact the platform administrator.');
   if (user.twoFactorEnabled) return startChallenge(req, res, user);
   await finishLogin(req, res, user);
 }
@@ -75,48 +79,9 @@ export async function finishLogin(req, res, user) {
   res.json({ user: serializeUser(await loadUser(user.id)) });
 }
 
-/** Public, non-sensitive info for the landing and auth pages. */
+/** Public, non-sensitive info for the landing and auth pages (the platform, not any one company). */
 export async function publicInfo(_req, res) {
-  const s = await prisma.companySettings.findUnique({ where: { id: 1 } });
-  res.json({ companyName: s?.companyName ?? 'Lumen', logo: s?.logoPath ? '/api/settings/logo' : null, allowSignup: s?.allowSignup ?? true });
-}
-
-/**
- * Self-service sign-up. Accounts are created inactive with the read-only
- * EMPLOYEE role and must be approved by an administrator before they can sign
- * in, so a visitor can never reach company data on their own. The response is
- * the same whether or not the email/username already exists.
- */
-export async function register(req, res) {
-  const settings = await prisma.companySettings.findUnique({ where: { id: 1 } });
-  if (settings && !settings.allowSignup) throw badRequest('Sign-up is currently closed. Ask your administrator for an invitation.');
-  const d = parseBody(
-    z.object({
-      fullName: z.string().trim().min(2, 'Enter your full name').max(128),
-      email: z.string().trim().toLowerCase().email('Enter a valid email').max(191),
-      username: z.string().trim().min(3, 'At least 3 characters').max(64).regex(/^[a-zA-Z0-9._-]+$/, 'Letters, numbers, dot, dash and underscore only'),
-      jobTitle: zOptStr(128),
-      company: zOptStr(160),
-      password: passwordSchema,
-      language: z.enum(['en', 'ar']).default('en'),
-      acceptTerms: z.literal(true, { message: 'You must accept the terms to continue' }),
-    }),
-    req.body,
-  );
-  const ok = { ok: true, message: 'Account request received. An administrator will review it shortly.' };
-  const exists = await prisma.user.findFirst({ where: { OR: [{ email: d.email }, { username: d.username }] }, select: { id: true } });
-  if (exists) return res.status(202).json(ok);
-  const role = await prisma.role.findUnique({ where: { key: 'EMPLOYEE' } });
-  const u = await prisma.user.create({
-    data: {
-      fullName: d.fullName, email: d.email, username: d.username, jobTitle: d.jobTitle, department: d.company,
-      passwordHash: await hashPassword(d.password), roleId: role.id, isActive: false, signupPending: true, language: d.language,
-    },
-  });
-  await logActivity(req, { action: 'signup_requested', entityType: 'user', entityId: u.id, description: `New account request from ${u.fullName} (${u.email})`, userId: u.id });
-  const admins = await prisma.user.findMany({ where: { isActive: true, role: { key: { in: ['ADMIN', 'MANAGER'] } } }, select: { id: true } });
-  await notify(admins.map((a) => a.id), { type: 'assignment', title: 'New account request', body: `${u.fullName} (${u.email}) is waiting for approval`, link: `/employees/${u.id}` });
-  res.status(202).json(ok);
+  res.json({ companyName: 'Lumen', logo: null, allowSignup: true });
 }
 
 export async function logout(req, res) {
@@ -129,7 +94,7 @@ export async function logout(req, res) {
 
 export async function me(req, res) {
   if (!req.user) return res.json({ user: null });
-  const settings = await prisma.companySettings.findUnique({ where: { id: 1 } });
+  const settings = await prisma.companySettings.findUnique({ where: { id: tenant.companyId() } });
   res.json({
     user: serializeUser(req.user),
     company: settings ? { name: settings.companyName, logo: settings.logoPath ? '/api/settings/logo' : null, currency: settings.currency } : null,

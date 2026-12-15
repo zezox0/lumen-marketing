@@ -6,10 +6,11 @@
  */
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { prisma, basePrisma } from '../src/db/prisma.js';
+import { tenant } from '../src/db/tenant.js';
+import { uniqueJoinCode, takeEmployeeNo } from '../src/services/company.js';
 import { PERMISSIONS, ROLE_DEFAULTS, ROLE_META } from '../src/config/permissions.js';
 
-const prisma = new PrismaClient();
 const DAY = 86400000;
 
 async function seedAccessControl() {
@@ -23,10 +24,19 @@ async function seedAccessControl() {
     await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
     await prisma.rolePermission.createMany({ data: keys.map((k) => ({ roleId: role.id, permissionId: id.get(k) })) });
   }
-  await prisma.companySettings.upsert({ where: { id: 1 }, create: { id: 1, companyName: 'Lumen Marketing', currency: 'USD' }, update: {} });
 }
 
-async function seedAdmin() {
+/** The demo company: the seed admin's company, or "Lumen Marketing" created on first run. */
+async function seedCompany() {
+  const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
+  const admin = email ? await basePrisma.user.findUnique({ where: { email }, select: { companyId: true } }) : null;
+  let company = admin ? await basePrisma.company.findUnique({ where: { id: admin.companyId } }) : null;
+  company ??= await basePrisma.company.create({ data: { name: 'Lumen Marketing', joinCode: await uniqueJoinCode(), status: 'ACTIVE' } });
+  await basePrisma.companySettings.upsert({ where: { id: company.id }, create: { id: company.id, companyName: company.name, currency: 'USD' }, update: {} });
+  return company;
+}
+
+async function seedAdmin(company) {
   const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD;
   if (!email || !password) {
@@ -35,11 +45,13 @@ async function seedAdmin() {
   }
   if (password.length < 10) throw new Error('SEED_ADMIN_PASSWORD must be at least 10 characters');
   const role = await prisma.role.findUnique({ where: { key: 'ADMIN' } });
-  const existing = await prisma.user.findUnique({ where: { email } });
+  const existing = await basePrisma.user.findUnique({ where: { email } });
   if (existing) return existing; // never overwrite an existing admin's password
-  return prisma.user.create({
-    data: { email, username: email.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '') || 'admin', fullName: process.env.SEED_ADMIN_NAME || 'Administrator', passwordHash: await bcrypt.hash(password, 12), roleId: role.id, jobTitle: 'Head of Marketing', department: 'Management' },
+  const admin = await basePrisma.user.create({
+    data: { companyId: company.id, employeeNo: await takeEmployeeNo(company.id), isPlatformAdmin: true, email, username: email.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '') || 'admin', fullName: process.env.SEED_ADMIN_NAME || 'Administrator', passwordHash: await bcrypt.hash(password, 12), roleId: role.id, jobTitle: 'Head of Marketing', department: 'Management' },
   });
+  await basePrisma.company.update({ where: { id: company.id }, data: { ownerId: admin.id } });
+  return admin;
 }
 
 // Deterministic PRNG so demo data is stable between resets.
@@ -79,7 +91,7 @@ async function seedDemo(admin) {
   ];
   const users = [];
   for (const [username, fullName, jobTitle, department, role] of people) {
-    users.push(await prisma.user.create({ data: { username, fullName, jobTitle, department, email: `${username}@example.com`, passwordHash: hash, roleId: roles[role], joinedAt: day(-int(90, 700)) } }));
+    users.push(await prisma.user.create({ data: { employeeNo: await takeEmployeeNo(tenant.companyId()), username, fullName, jobTitle, department, email: `${username}@example.com`, passwordHash: hash, roleId: roles[role], joinedAt: day(-int(90, 700)) } }));
   }
   // Explicit grants for employees (they are read-only by default).
   const perm = Object.fromEntries((await prisma.permission.findMany()).map((p) => [p.key, p.id]));
@@ -204,9 +216,11 @@ async function seedDemo(admin) {
 
 async function main() {
   await seedAccessControl();
-  const admin = await seedAdmin();
-  if (process.env.SEED_DEMO_DATA === 'true') await seedDemo(admin);
+  const company = await seedCompany();
+  const admin = await seedAdmin(company);
+  // Everything below is created inside the demo company (rows get its companyId automatically).
+  if (process.env.SEED_DEMO_DATA === 'true' || process.argv.includes('--demo')) await tenant.run({ companyId: company.id }, () => seedDemo(admin));
   console.log('Seed complete.');
 }
 
-main().catch((e) => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());
+main().catch((e) => { console.error(e); process.exit(1); }).finally(() => basePrisma.$disconnect());

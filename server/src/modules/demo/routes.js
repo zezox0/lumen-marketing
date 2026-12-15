@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { prisma } from '../../db/prisma.js';
+import { prisma, basePrisma } from '../../db/prisma.js';
 import { isProd } from '../../config/env.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { heavyLimiter } from '../../middleware/security.js';
@@ -21,9 +21,15 @@ const r = Router();
 r.use(requireAuth);
 
 export const demoMode = () => !isProd && process.env.SEED_DEMO_DATA === 'true';
+/** Only the demo company (the seed admin's) can be reset; the seed recreates exactly that one. */
+async function isDemoCompany(user) {
+  const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
+  const seedAdmin = email ? await basePrisma.user.findUnique({ where: { email }, select: { companyId: true } }) : null;
+  return seedAdmin?.companyId === user.companyId;
+}
 const SERVER_DIR = fileURLToPath(new URL('../../../', import.meta.url));
 
-r.get('/status', (req, res) => res.json({ available: demoMode() && req.user.role === 'ADMIN' }));
+r.get('/status', async (req, res) => res.json({ available: demoMode() && req.user.role === 'ADMIN' && (await isDemoCompany(req.user)) }));
 
 function runSeed() {
   return new Promise((ok, fail) => {
@@ -38,6 +44,7 @@ let running = false;
 r.post('/reset', heavyLimiter, async (req, res) => {
   if (!demoMode()) throw forbidden('Restoring demo data is only available in demo mode.');
   if (req.user.role !== 'ADMIN') throw forbidden('Only administrators can restore the demo data.');
+  if (!(await isDemoCompany(req.user))) throw forbidden('Only the demo company can be restored.');
   const { password, confirm } = parseBody(z.object({ password: z.string().min(1).max(128), confirm: z.literal('RESET', { message: 'Type RESET to confirm' }) }), req.body);
   const me = await prisma.user.findUnique({ where: { id: req.user.id } });
   if (!(await bcrypt.compare(password, me.passwordHash))) {
@@ -57,7 +64,7 @@ r.post('/reset', heavyLimiter, async (req, res) => {
       prisma.audience.deleteMany({}),
       prisma.client.deleteMany({}),
       prisma.team.deleteMany({}),
-      prisma.notification.deleteMany({}),
+      prisma.notification.deleteMany({ where: { user: { companyId: req.user.companyId } } }), // no companyId column: filter by owner
       prisma.user.deleteMany({ where: { role: { key: { not: 'ADMIN' } } } }),
     ]);
     await runSeed();

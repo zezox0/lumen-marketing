@@ -28,6 +28,8 @@ import portalRoutes from './modules/portal/routes.js';
 import { integrationsRouter, webhooksRouter } from './modules/integrations/routes.js';
 import weeklyRoutes from './modules/weekly/routes.js';
 import demoRoutes from './modules/demo/routes.js';
+import platformRoutes from './modules/platform/routes.js';
+import { invitationsRouter } from './modules/invitations/routes.js';
 import { searchRouter, notificationsRouter, activityRouter, settingsRouter } from './modules/system/routes.js';
 
 export function createApp() {
@@ -98,6 +100,8 @@ export function createApp() {
   app.use('/api/settings', settingsRouter);
   app.use('/api/weekly-summary', weeklyRoutes);
   app.use('/api/demo', demoRoutes);
+  app.use('/api/invitations', invitationsRouter);
+  app.use('/api/platform', platformRoutes); // temporary: demo-only platform admin
   app.use('/api', notFoundHandler);
 
   // In production, serve the built SPA from client/dist.

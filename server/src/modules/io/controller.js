@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tenant } from '../../db/tenant.js';
 import { prisma } from '../../db/prisma.js';
 import { parseBody, badRequest, forbidden, toInt } from '../../utils/http.js';
 import { logActivity } from '../../utils/activity.js';
@@ -13,7 +14,7 @@ import { getScopedCampaign } from '../campaigns/controller.js';
 import { spendByCampaign, presentCampaign, getWarningThreshold } from '../../services/finance.js';
 
 export async function getCompany() {
-  const s = await prisma.companySettings.findUnique({ where: { id: 1 } });
+  const s = await prisma.companySettings.findUnique({ where: { id: tenant.companyId() } });
   return { name: s?.companyName ?? 'Marketing Platform', logoPath: s?.logoPath ?? null, currency: s?.currency ?? 'USD' };
 }
 

@@ -52,9 +52,30 @@ const LOGIN_COPY = {
   },
 };
 
+/** Wording for confirming a new company owner's email address. */
+const SIGNUP_COPY = {
+  en: {
+    subject: (code, app) => `${code} is your ${app} confirmation code`,
+    preheader: (min) => `Confirm your email to create your company workspace. The code expires in ${min} minutes.`,
+    title: 'Confirm your email',
+    body: 'Welcome! Enter this code to confirm your email and open your company workspace:',
+    ignore: "If you didn't create a Lumen account, ignore this email. Nothing is created until this code is entered.",
+    footer: (app) => `You received this email because someone signed up for ${app} with this address.`,
+  },
+  ar: {
+    subject: (code, app) => `${code} هو رمز تأكيد حسابك في ${app}`,
+    preheader: (min) => `أكّد بريدك لإنشاء مساحة عمل شركتك. ينتهي الرمز خلال ${min} دقائق.`,
+    title: 'تأكيد البريد الإلكتروني',
+    body: 'أهلًا بك! أدخل هذا الرمز لتأكيد بريدك وفتح مساحة عمل شركتك:',
+    ignore: 'إذا لم تنشئ حسابًا في لومين، تجاهل هذه الرسالة. لن يُنشأ أي شيء قبل إدخال هذا الرمز.',
+    footer: (app) => `وصلتك هذه الرسالة لأن هناك من سجّل في ${app} بهذا البريد.`,
+  },
+};
+
 export function otpEmail({ name, code, minutes, appName, lang = 'en', purpose = 'reset' }) {
   const base = COPY[lang] ?? COPY.en;
-  const c = purpose === 'login' ? { ...base, ...(LOGIN_COPY[lang] ?? LOGIN_COPY.en) } : base;
+  const extra = purpose === 'login' ? LOGIN_COPY : purpose === 'signup' ? SIGNUP_COPY : null;
+  const c = extra ? { ...base, ...(extra[lang] ?? extra.en) } : base;
   const rtl = lang === 'ar';
   const dir = rtl ? 'rtl' : 'ltr';
   const align = rtl ? 'right' : 'left';
@@ -289,4 +310,61 @@ export function weeklySummaryEmail({ name, facts, advice, link, appName, lang = 
     '', `${c.cta}: ${link}`, '', `— ${appName}`,
   ].join('\n');
   return { subject: c.subject(appName), html, text };
+}
+
+const INVITE_COPY = {
+  en: {
+    subject: (company) => `You're invited to join ${company} on Lumen`,
+    title: (company) => `Join ${company}`,
+    body: (inviter, company, role) => `${inviter} invited you to join ${company} on Lumen as ${role}. Choose a username and password to get started — no approval needed.`,
+    roles: { ADMIN: 'an administrator', MANAGER: 'a manager', EMPLOYEE: 'an employee' },
+    cta: 'Accept the invitation',
+    expires: 'This invitation works once and expires in 7 days.',
+    ignore: "If you weren't expecting this, you can ignore this email.",
+  },
+  ar: {
+    subject: (company) => `دعوة للانضمام إلى ${company} على لومين`,
+    title: (company) => `انضم إلى ${company}`,
+    body: (inviter, company, role) => `دعاك ${inviter} للانضمام إلى ${company} على لومين ${role}. اختر اسم مستخدم وكلمة مرور وابدأ مباشرة، بدون انتظار موافقة.`,
+    roles: { ADMIN: 'بصفة مسؤول', MANAGER: 'بصفة مدير', EMPLOYEE: 'بصفة موظف' },
+    cta: 'قبول الدعوة',
+    expires: 'تعمل هذه الدعوة مرة واحدة وتنتهي خلال 7 أيام.',
+    ignore: 'إذا لم تكن تتوقع هذه الدعوة، يمكنك تجاهل الرسالة.',
+  },
+};
+
+/** Invitation to join a company workspace. */
+export function inviteEmail({ company, inviter, role, link, lang = 'ar' }) {
+  const c = INVITE_COPY[lang] ?? INVITE_COPY.en;
+  const rtl = lang === 'ar';
+  const dir = rtl ? 'rtl' : 'ltr';
+  const align = rtl ? 'right' : 'left';
+  const F = "'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const roleText = c.roles[role] ?? role;
+  const html = `<!DOCTYPE html>
+<html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(c.title(company))}</title></head>
+<body style="margin:0;padding:0;background:#f4f5fa">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fa;padding:32px 12px"><tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e6e7f0" dir="${dir}">
+    <tr><td style="background:#14152b;background-image:linear-gradient(135deg,#1b1c3a 0%,#2b2a6b 60%,#1d4e57 100%);padding:28px 32px;text-align:${align}">
+      <table role="presentation" cellpadding="0" cellspacing="0" dir="${dir}"><tr>
+        <td style="width:40px;height:40px"><img src="cid:lumen-logo" width="40" height="40" alt="Lumen" style="display:block;width:40px;height:40px;border:0;border-radius:11px"></td>
+        <td style="padding-${rtl ? 'right' : 'left'}:12px;color:#ffffff;font:800 18px ${F}">Lumen</td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="padding:30px 32px 8px;text-align:${align};font-family:${F};color:${INK}">
+      <h1 style="margin:0 0 14px;font-size:22px;font-weight:800">${esc(c.title(company))}</h1>
+      <p style="margin:0 0 22px;font-size:15px;line-height:1.7;color:#3b3e55">${esc(c.body(inviter, company, roleText))}</p>
+    </td></tr>
+    <tr><td align="center" style="padding:4px 32px 10px">
+      <a href="${esc(link)}" style="display:inline-block;padding:13px 26px;border-radius:12px;background:#5b5bd6;color:#ffffff;text-decoration:none;font:700 15px ${F}">${esc(c.cta)}</a>
+    </td></tr>
+    <tr><td style="padding:14px 32px 26px;text-align:center;font-family:${F};font-size:13px;line-height:1.6;color:${MUTED}">
+      ${esc(c.expires)}<br>${esc(c.ignore)}
+    </td></tr>
+  </table>
+</td></tr></table>
+</body></html>`;
+  const text = [c.title(company), '', c.body(inviter, company, roleText), '', `${c.cta}: ${link}`, '', c.expires, c.ignore].join('\n');
+  return { subject: c.subject(company), html, text };
 }

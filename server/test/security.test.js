@@ -149,7 +149,7 @@ test('passwords: stored as bcrypt (cost 12), never in responses', async () => {
 test('passwords: weak passwords are rejected server-side', async () => {
   const s = new Session(`10.9.${Math.floor(Math.random() * 250)}.1`);
   await s.req('GET', '/auth/me');
-  const r = await s.req('POST', '/auth/register', { fullName: 'Weak Pw', email: `weak${Date.now()}@example.com`, username: `weak${Date.now()}`, password: 'short', acceptTerms: true });
+  const r = await s.req('POST', '/auth/register', { accountType: 'owner', companyName: 'Weak Co', fullName: 'Weak Pw', email: `weak${Date.now()}@example.com`, username: `weak${Date.now()}`, password: 'short', acceptTerms: true });
   assert.equal(r.status, 400);
   assert.ok(r.body.details.fields.password);
 });

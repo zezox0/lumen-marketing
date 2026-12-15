@@ -24,6 +24,8 @@ const cleanup = async () => {
     // Kept a day so the hourly send cap and the audit trail still see them.
     prisma.passwordResetOtp.deleteMany({ where: { createdAt: { lt: new Date(now - 24 * 3600 * 1000) } } }),
     prisma.oAuthState.deleteMany({ where: { expiresAt: { lt: now } } }),
+    // Owners who never confirmed their email: drop the unfinished company (and its account).
+    prisma.company.deleteMany({ where: { status: 'PENDING', createdAt: { lt: new Date(now - 24 * 3600 * 1000) } } }),
     prisma.loginChallenge.deleteMany({ where: { createdAt: { lt: new Date(now - 24 * 3600 * 1000) } } }),
   ]).catch((e) => console.error('cleanup failed', e.message));
   // Sunday weekly summary for admins and managers (sends at most once a week).

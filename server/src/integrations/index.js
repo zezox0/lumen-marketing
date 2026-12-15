@@ -1,4 +1,5 @@
 import { prisma } from '../db/prisma.js';
+import { tenant } from '../db/tenant.js';
 import { encrypt, decrypt, randomToken } from '../utils/crypto.js';
 import { badRequest, HttpError } from '../utils/http.js';
 import { googleAds } from './providers/googleAds.js';
@@ -22,7 +23,9 @@ export function integrationEnvStatus() {
   return CATALOG.map((c) => ({ key: c.key, name: c.name, configured: c.provider.missingEnv().length === 0, missing: c.provider.missingEnv() }));
 }
 
-const ensureRow = (provider) => prisma.integration.upsert({ where: { provider }, create: { provider }, update: {}, include: { accounts: true } });
+/** Each company has its own row per provider (unique on companyId + provider). */
+const byProvider = (provider) => ({ companyId_provider: { companyId: tenant.companyId(), provider } });
+const ensureRow = (provider) => prisma.integration.upsert({ where: byProvider(provider), create: { provider }, update: {}, include: { accounts: true } });
 
 /** Cards for the Integrations page. "CONNECTED" is only shown after a successful verification call. */
 export async function listIntegrations() {
@@ -69,7 +72,7 @@ export async function completeOAuth(slug, { code, state, userId }) {
   const tokens = await p.exchangeCode(String(code));
   const v = await p.verify(tokens.accessToken); // throws if the token doesn't actually work
   const row = await prisma.integration.update({
-    where: { provider: p.key },
+    where: byProvider(p.key),
     data: {
       status: 'CONNECTED', accessTokenEnc: encrypt(tokens.accessToken), refreshTokenEnc: tokens.refreshToken ? encrypt(tokens.refreshToken) : undefined,
       tokenExpiresAt: tokens.expiresAt, externalUser: v.externalUser, connectedById: userId, connectedAt: new Date(), verifiedAt: new Date(), lastError: null,
@@ -81,7 +84,7 @@ export async function completeOAuth(slug, { code, state, userId }) {
 
 /** Returns a valid access token, refreshing (Google) when expired. */
 async function accessToken(p) {
-  const row = await prisma.integration.findUnique({ where: { provider: p.key } });
+  const row = await prisma.integration.findUnique({ where: byProvider(p.key) });
   if (!row || row.status !== 'CONNECTED' || !row.accessTokenEnc) throw badRequest('Integration is not connected');
   if (row.tokenExpiresAt && row.tokenExpiresAt < new Date(Date.now() + 60000)) {
     if (!row.refreshTokenEnc || !p.refresh) {
@@ -100,7 +103,7 @@ export async function refreshAccounts(slug) {
   if (!p.listAccounts) return [];
   const token = await accessToken(p);
   const accounts = await p.listAccounts(token);
-  const row = await prisma.integration.findUnique({ where: { provider: p.key } });
+  const row = await prisma.integration.findUnique({ where: byProvider(p.key) });
   for (const a of accounts) {
     await prisma.integrationAccount.upsert({
       where: { integrationId_externalId_type: { integrationId: row.id, externalId: a.externalId, type: a.type } },
@@ -113,7 +116,7 @@ export async function refreshAccounts(slug) {
 
 export async function setSelectedAccounts(slug, ids) {
   const p = providerFor(slug);
-  const row = await prisma.integration.findUnique({ where: { provider: p.key } });
+  const row = await prisma.integration.findUnique({ where: byProvider(p.key) });
   if (!row) throw badRequest('Integration is not set up');
   await prisma.$transaction([
     prisma.integrationAccount.updateMany({ where: { integrationId: row.id }, data: { selected: false } }),
@@ -127,19 +130,19 @@ export async function connectWhatsApp(userId) {
   await ensureRow('WHATSAPP');
   try {
     const v = await whatsapp.verify();
-    return prisma.integration.update({ where: { provider: 'WHATSAPP' }, data: { status: 'CONNECTED', externalUser: v.externalUser, config: { phone: v.phone }, connectedById: userId, connectedAt: new Date(), verifiedAt: new Date(), lastError: null } });
+    return prisma.integration.update({ where: byProvider('WHATSAPP'), data: { status: 'CONNECTED', externalUser: v.externalUser, config: { phone: v.phone }, connectedById: userId, connectedAt: new Date(), verifiedAt: new Date(), lastError: null } });
   } catch (err) {
-    await prisma.integration.update({ where: { provider: 'WHATSAPP' }, data: { status: 'ERROR', lastError: err.message } });
+    await prisma.integration.update({ where: byProvider('WHATSAPP'), data: { status: 'ERROR', lastError: err.message } });
     throw new HttpError(400, `WhatsApp verification failed: ${err.message}`);
   }
 }
 
 export async function disconnect(slug) {
   const p = providerFor(slug);
-  const row = await prisma.integration.findUnique({ where: { provider: p.key } });
+  const row = await prisma.integration.findUnique({ where: byProvider(p.key) });
   if (row?.accessTokenEnc && p.revoke) await p.revoke(decrypt(row.accessTokenEnc)).catch(() => {});
   await prisma.integration.update({
-    where: { provider: p.key },
+    where: byProvider(p.key),
     data: { status: 'DISCONNECTED', accessTokenEnc: null, refreshTokenEnc: null, tokenExpiresAt: null, externalUser: null, verifiedAt: null, lastError: null, config: undefined },
   });
   await prisma.integrationAccount.deleteMany({ where: { integrationId: row.id } });
@@ -173,7 +176,7 @@ async function storeMetrics(source, externalSource, platform, rows, userId) {
 
 export async function sync(slug, userId) {
   const p = providerFor(slug);
-  const row = await prisma.integration.findUnique({ where: { provider: p.key }, include: { accounts: true } });
+  const row = await prisma.integration.findUnique({ where: byProvider(p.key), include: { accounts: true } });
   if (!row || row.status !== 'CONNECTED') throw badRequest('Connect the integration before syncing');
   const selected = row.accounts.filter((a) => a.selected);
   if (!selected.length) throw badRequest('Select at least one account to sync');

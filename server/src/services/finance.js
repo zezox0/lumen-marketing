@@ -1,4 +1,5 @@
 import { prisma } from '../db/prisma.js';
+import { tenant } from '../db/tenant.js';
 import { num, round2 } from '../utils/query.js';
 import { canSeeCampaignBudget, isManager } from './scope.js';
 
@@ -10,7 +11,7 @@ export async function spendByCampaign(campaignIds) {
 }
 
 export async function getWarningThreshold() {
-  const s = await prisma.companySettings.findUnique({ where: { id: 1 }, select: { budgetWarningThreshold: true } });
+  const s = await prisma.companySettings.findUnique({ where: { id: tenant.companyId() }, select: { budgetWarningThreshold: true } });
   return s?.budgetWarningThreshold ?? 80;
 }
 

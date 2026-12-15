@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { uniqueJoinCode } from '../../services/company.js';
+import { tenant } from '../../db/tenant.js';
 import { z } from 'zod';
 import { prisma } from '../../db/prisma.js';
 import { requirePermission, requireStaff, hasPerm } from '../../middleware/auth.js';
@@ -94,35 +96,58 @@ const companySchema = z.object({
 });
 
 settingsRouter.get('/logo', async (_req, res) => {
-  const s = await prisma.companySettings.findUnique({ where: { id: 1 } });
+  const s = await prisma.companySettings.findUnique({ where: { id: tenant.companyId() } });
   if (!s?.logoPath) throw notFound('Logo');
   res.setHeader('Cache-Control', 'private, max-age=300');
   sendStored(res, s.logoPath, 'logo', s.logoPath.endsWith('.png') ? 'image/png' : s.logoPath.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
 });
 
 settingsRouter.get('/company', requireStaff, async (_req, res) => {
-  res.json(await prisma.companySettings.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} }));
+  res.json(await prisma.companySettings.upsert({ where: { id: tenant.companyId() }, create: {}, update: {} }));
 });
 // Settings writes: staff only (a CLIENT account can never reach these) + the admin-only permission.
 settingsRouter.patch('/company', requireStaff, requirePermission('manage_settings'), async (req, res) => {
   const d = parseBody(companySchema, req.body);
-  const s = await prisma.companySettings.upsert({ where: { id: 1 }, create: { id: 1, ...d }, update: d });
-  await logActivity(req, { action: 'settings_updated', entityType: 'settings', entityId: 1, description: 'Updated company settings', metadata: { fields: Object.keys(d) } });
+  const s = await prisma.companySettings.upsert({ where: { id: tenant.companyId() }, create: { ...d }, update: d });
+  await prisma.company.update({ where: { id: tenant.companyId() }, data: { name: d.companyName } });
+  await logActivity(req, { action: 'settings_updated', entityType: 'settings', entityId: tenant.companyId(), description: 'Updated company settings', metadata: { fields: Object.keys(d) } });
   res.json(s);
 });
 settingsRouter.post('/company/logo', requireStaff, requirePermission('manage_settings'), diskUpload('images', { maxFiles: 1 }).single('logo'), verifyUploads, async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No image uploaded' });
-  const prev = await prisma.companySettings.findUnique({ where: { id: 1 } });
-  await prisma.companySettings.upsert({ where: { id: 1 }, create: { id: 1, logoPath: req.file.filename }, update: { logoPath: req.file.filename } });
+  const prev = await prisma.companySettings.findUnique({ where: { id: tenant.companyId() } });
+  await prisma.companySettings.upsert({ where: { id: tenant.companyId() }, create: { logoPath: req.file.filename }, update: { logoPath: req.file.filename } });
   removeStored(prev?.logoPath);
-  await logActivity(req, { action: 'settings_updated', entityType: 'settings', entityId: 1, description: 'Updated company logo' });
+  await logActivity(req, { action: 'settings_updated', entityType: 'settings', entityId: tenant.companyId(), description: 'Updated company logo' });
   res.json({ ok: true });
 });
 settingsRouter.delete('/company/logo', requireStaff, requirePermission('manage_settings'), async (req, res) => {
-  const prev = await prisma.companySettings.findUnique({ where: { id: 1 } });
-  await prisma.companySettings.update({ where: { id: 1 }, data: { logoPath: null } });
+  const prev = await prisma.companySettings.findUnique({ where: { id: tenant.companyId() } });
+  await prisma.companySettings.update({ where: { id: tenant.companyId() }, data: { logoPath: null } });
   removeStored(prev?.logoPath);
   res.json({ ok: true });
+});
+
+/** The code employees type to ask to join, and whether requests are accepted. */
+settingsRouter.get('/join-code', requireStaff, requirePermission('manage_employees'), async (req, res) => {
+  const [c, s] = await Promise.all([
+    prisma.company.findUnique({ where: { id: tenant.companyId() }, select: { joinCode: true, name: true } }),
+    prisma.companySettings.findUnique({ where: { id: tenant.companyId() }, select: { allowSignup: true } }),
+  ]);
+  res.json({ joinCode: c.joinCode, company: c.name, allowSignup: s?.allowSignup ?? true });
+});
+/** A new code: the old one stops working at once (e.g. it was shared too widely). */
+settingsRouter.post('/join-code/regenerate', requireStaff, requirePermission('manage_settings'), async (req, res) => {
+  const joinCode = await uniqueJoinCode();
+  await prisma.company.update({ where: { id: tenant.companyId() }, data: { joinCode } });
+  await logActivity(req, { action: 'join_code_changed', entityType: 'company', entityId: tenant.companyId(), description: 'Generated a new company join code' });
+  res.json({ joinCode });
+});
+settingsRouter.patch('/join-code', requireStaff, requirePermission('manage_settings'), async (req, res) => {
+  const { allowSignup } = parseBody(z.object({ allowSignup: z.boolean() }), req.body);
+  await prisma.companySettings.upsert({ where: { id: tenant.companyId() }, create: { allowSignup }, update: { allowSignup } });
+  await logActivity(req, { action: 'settings_updated', entityType: 'settings', entityId: tenant.companyId(), description: `Join requests ${allowSignup ? 'opened' : 'closed'}` });
+  res.json({ allowSignup });
 });
 
 /** Read-only configuration status. Never returns secret values — only whether they are set. */

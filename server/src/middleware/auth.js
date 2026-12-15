@@ -1,4 +1,5 @@
 import { prisma } from '../db/prisma.js';
+import { tenant } from '../db/tenant.js';
 import { env, isProd } from '../config/env.js';
 import { sha256, randomToken } from '../utils/crypto.js';
 import { unauthorized, forbidden } from '../utils/http.js';
@@ -40,6 +41,7 @@ export async function loadUser(userId) {
       role: { include: { permissions: { include: { permission: true } } } },
       permissionOverrides: { include: { permission: true } },
       client: { select: { id: true, name: true } },
+      company: { select: { id: true, name: true, status: true, ownerId: true } },
     },
   });
   if (!user) return null;
@@ -66,6 +68,11 @@ export async function loadUser(userId) {
     language: user.language,
     notificationPrefs: user.notificationPrefs ?? {},
     twoFactorEnabled: user.twoFactorEnabled,
+    companyId: user.companyId,
+    company: user.company,
+    isOwner: user.company?.ownerId === user.id,
+    employeeNo: user.employeeNo,
+    isPlatformAdmin: user.isPlatformAdmin,
     permissions: user.role.key === 'ADMIN' ? new Set(user.role.permissions.map((rp) => rp.permission.key)) : perms,
   };
 }
@@ -86,7 +93,7 @@ export async function attachUser(req, res, next) {
     return next();
   }
   const user = await loadUser(session.userId);
-  if (!user || !user.isActive) {
+  if (!user || !user.isActive || user.company?.status !== 'ACTIVE') {
     prisma.session.deleteMany({ where: { userId: session.userId } }).catch(() => {});
     return next();
   }
@@ -96,7 +103,8 @@ export async function attachUser(req, res, next) {
   if (now - session.lastSeenAt.getTime() > 5 * 60 * 1000) {
     prisma.session.update({ where: { id: session.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
   }
-  next();
+  // Everything after this point only sees this user's company (src/db/tenant.js).
+  tenant.run({ companyId: user.companyId, userId: user.id }, next);
 }
 
 export function requireAuth(req, _res, next) {

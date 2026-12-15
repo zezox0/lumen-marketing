@@ -4,6 +4,8 @@ import { loginLimiter, accountLimiter, otpLimiter } from '../../middleware/secur
 import * as c from './controller.js';
 import * as otp from './otp.js';
 import * as twoFactor from './twofactor.js';
+import * as signup from './signup.js';
+import { inviteAcceptRouter } from '../invitations/routes.js';
 
 const r = Router();
 r.post('/login', loginLimiter, c.login);
@@ -13,7 +15,11 @@ r.post('/two-factor', requireAuth, loginLimiter, twoFactor.setTwoFactor);
 r.post('/logout', c.logout);
 r.get('/me', c.me);
 r.get('/public', c.publicInfo);
-r.post('/register', accountLimiter, c.register);
+r.post('/register', accountLimiter, signup.register);
+r.post('/register/verify', otpLimiter, signup.verifySignup);
+r.post('/register/resend', accountLimiter, signup.resendSignup);
+r.get('/company-code/:code', otpLimiter, signup.lookupCode);
+r.use('/invite', inviteAcceptRouter);
 r.post('/forgot-password', accountLimiter, otp.forgotPassword);
 r.post('/verify-otp', otpLimiter, otp.verifyOtp);
 r.post('/reset-password', loginLimiter, c.resetPassword);

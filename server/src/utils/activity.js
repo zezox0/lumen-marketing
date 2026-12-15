@@ -1,11 +1,16 @@
-import { prisma } from '../db/prisma.js';
+import { prisma, basePrisma } from '../db/prisma.js';
+import { tenant } from '../db/tenant.js';
 
 /** Append-only audit trail. Never throws into the caller. */
 export async function logActivity(req, { action, entityType, entityId, description, metadata, userId }) {
   try {
+    const actor = userId ?? req?.user?.id ?? null;
+    // Inside a request the company is stamped automatically; outside one (sign-in), take the account's.
+    const companyId = tenant.companyId() ?? req?.user?.companyId ?? (actor ? (await basePrisma.user.findUnique({ where: { id: actor }, select: { companyId: true } }))?.companyId : null) ?? null;
     await prisma.activityLog.create({
       data: {
-        userId: userId ?? req?.user?.id ?? null,
+        ...(tenant.companyId() ? {} : { companyId }),
+        userId: actor,
         action,
         entityType,
         entityId: entityId != null ? String(entityId) : null,
