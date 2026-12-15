@@ -171,9 +171,18 @@ client/
 
 ```bash
 npm run dev:api        # in one terminal, with demo data seeded
-npm test               # 14 end-to-end tests
+npm test               # 50 API and security tests (server/test)
 ```
-They cover authentication and CSRF, public sign-up with admin approval and closing sign-up, role permissions, dashboard calculations, campaign scoping for employees and clients, CRUD + PATCH semantics + budget maths + audit log, client portal isolation, privilege escalation, report and file exports (PDF/XLSX/CSV), import validation and duplicate detection, honest integration/AI status, and scoped global search.
+They cover authentication and CSRF, public sign-up with admin approval and closing sign-up, role permissions, dashboard calculations, campaign scoping for employees and clients, CRUD + PATCH semantics + budget maths + audit log, client portal isolation, privilege escalation, report and file exports (PDF/XLSX/CSV), import validation and duplicate detection, honest integration/AI status, and scoped global search, the email sign-in code (2FA) and the password-reset code.
+
+### Browser tests (Playwright)
+
+```bash
+npm run dev:api & npm run dev:web     # both dev servers, demo data seeded
+cd e2e && npm install                  # once
+npm run test:e2e                       # from the repo root: 9 tests in Microsoft Edge
+```
+They drive the real interface: sign-in (right and wrong password), redirect to sign-in, creating a campaign and finding it, the date-order check in the form, an employee blocked from admin pages and limited to their campaigns, switching to Arabic (right-to-left), and downloading a PDF report. Test data is removed afterwards. Set `E2E_BROWSER=chrome` to use Chrome.
 
 ## Progress checklist
 
@@ -188,9 +197,13 @@ They cover authentication and CSRF, public sign-up with admin approval and closi
 - [x] Google Ads, Meta, Instagram, WhatsApp integration architecture with verified status
 - [x] Activity logs, settings, client portal
 - [x] End‑to‑end API tests, browser verification
+- [x] Playwright browser tests (`e2e/`)
+- [x] Two-step sign-in with an emailed code (Settings → Security)
+- [x] Weekly summary email with AI recommendations (Sundays; Settings → Notifications)
+- [x] Restore demo data button for presentations (Settings → System, demo mode only)
 
 ### What still needs your input
 - **AI**: set `AI_API_KEY` (and optionally `AI_MODEL`) — then restart the API.
 - **Google Ads / Meta / WhatsApp**: create the developer apps and credentials listed above; the code paths are implemented but could not be exercised against the live APIs without credentials.
-- **Email delivery**: password‑reset links are currently printed to the API log (`deliverResetLink` in `server/src/modules/auth/controller.js`); plug in an SMTP/transactional mail provider.
+- **Email delivery**: set the SMTP settings with `server/set-smtp.ps1`. Password-reset codes, sign-in codes, budget alerts and the weekly summary all use it.
 - **WhatsApp webhooks** require a public HTTPS URL.

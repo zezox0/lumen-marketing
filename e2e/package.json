@@ -1,0 +1,15 @@
+{
+  "name": "lumen-e2e",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end browser tests. Needs the API (:4000) and web (:5173) dev servers running with seeded demo data.",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "dotenv": "^18.0.10"
+  }
+}
