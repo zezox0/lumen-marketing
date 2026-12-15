@@ -104,9 +104,11 @@ test('TC-14 FR-05: Excel export downloads a real workbook whose rows match the d
   assert.ok(col('ID') > 0 && col('Campaign') > 0 && col('Budget') > 0, `header: ${header.join(', ')}`);
   const rows = [];
   ws.eachRow((r, i) => { if (i > 1 && Number(r.getCell(col('ID')).value)) rows.push(r); });
-  assert.equal(rows.length, await db.campaign.count(), 'one row per campaign');
+  // Exactly the admin's company: other companies' campaigns are never exported.
+  assert.equal(rows.length, await db.campaign.count({ where: { companyId: adminUser.companyId } }), 'one row per campaign of this company');
   for (const r of rows.slice(0, 5)) {
     const dbRow = await db.campaign.findUnique({ where: { id: Number(r.getCell(col('ID')).value) } });
+    assert.equal(dbRow.companyId, adminUser.companyId);
     assert.equal(r.getCell(col('Campaign')).value, dbRow.name);
     assert.equal(Number(r.getCell(col('Budget')).value), Number(dbRow.budget));
   }

@@ -29,3 +29,6 @@ export const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0
 export const bytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 export const daysUntil = (d) => (d ? dayjs(d).startOf('day').diff(dayjs().startOf('day'), 'day') : null);
 export const monthLabel = (m) => dayjs(`${m}-01`).format('MMM YY');
+
+/** Staff number as shown everywhere: 12 → EMP-0012. */
+export const employeeNo = (n) => (n ? `EMP-${String(n).padStart(4, '0')}` : '—');

@@ -50,7 +50,7 @@ async function scopedUser(actor, id) {
 }
 
 export async function list(req, res) {
-  const p = listParams(req.query, { sortable: ['createdAt', 'fullName', 'email', 'joinedAt', 'lastLoginAt', 'department'], defaultSort: 'fullName', defaultDir: 'asc' });
+  const p = listParams(req.query, { sortable: ['createdAt', 'fullName', 'email', 'joinedAt', 'lastLoginAt', 'department', 'employeeNo'], defaultSort: 'fullName', defaultDir: 'asc' });
   const w = [req.query.role === 'CLIENT' ? { role: { key: 'CLIENT' } } : userWhere(req.user)];
   if (req.query.role && ROLES.includes(req.query.role) && req.query.role !== 'CLIENT') w.push({ role: { key: req.query.role } });
   if (req.query.status === 'active') w.push({ isActive: true });

@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Megaphone, Users2, Building2, PenTool, CalendarDays, UserCog, ListChecks, Wallet, FileBarChart, LineChart, Sparkles, Plug, History, Settings, ChevronsLeft, X } from 'lucide-react';
+import { LayoutDashboard, Megaphone, Users2, Building2, PenTool, CalendarDays, UserCog, ListChecks, Wallet, FileBarChart, LineChart, Sparkles, Plug, History, Settings, ChevronsLeft, X, Globe2 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../../context/AuthContext';
 import { t as $t } from '../../i18n';
@@ -41,10 +41,12 @@ export const NAV = [
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
   },
+  // Temporary, for the demo: only the platform operator sees it.
+  { section: 'Platform', items: [{ to: '/platform', label: 'Platform admin', icon: Globe2, platformOnly: true }] },
 ];
 
 export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
-  const { can, company } = useAuth();
+  const { can, company, user } = useAuth();
   const content = (mobile) => (
     <div className="flex flex-col h-full">
       <div className={clsx('flex items-center h-16 px-4 gap-3', collapsed && !mobile && 'justify-center px-0')}>
@@ -59,7 +61,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
       </div>
       <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-5 mt-2" aria-label={$t("Main")}>
         {NAV.map((g) => {
-          const items = g.items.filter((i) => !i.perm || can(i.perm));
+          const items = g.items.filter((i) => (!i.perm || can(i.perm)) && (!i.platformOnly || user?.isPlatformAdmin));
           if (!items.length) return null;
           return (
             <div key={g.section}>

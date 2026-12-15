@@ -8,6 +8,8 @@ import { t as $t } from './i18n';
 
 const Login = lazy(() => import('./pages/auth/Login'));
 const Register = lazy(() => import('./pages/auth/Register'));
+const AcceptInvite = lazy(() => import('./pages/auth/AcceptInvite'));
+const Platform = lazy(() => import('./pages/Platform'));
 const Landing = lazy(() => import('./pages/Landing'));
 const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
@@ -35,7 +37,7 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 const PortalHome = lazy(() => import('./pages/portal/PortalHome'));
 const PortalCampaign = lazy(() => import('./pages/portal/PortalCampaign'));
 
-const TITLES = { '/': 'Dashboard', '/campaigns': 'Campaigns', '/audiences': 'Audiences', '/clients': 'Clients', '/content': 'Content Studio', '/calendar': 'Calendar', '/employees': 'Employees & Teams', '/tasks': 'Tasks', '/budget': 'Budget & Expenses', '/reports': 'Reports', '/analytics': 'Performance Analytics', '/assistant': 'AI Assistant', '/integrations': 'Integrations', '/activity': 'Activity Logs', '/settings': 'Settings', '/portal': 'Client Portal', '/login': 'Sign in', '/welcome': 'Welcome', '/register': 'Create account' };
+const TITLES = { '/': 'Dashboard', '/campaigns': 'Campaigns', '/audiences': 'Audiences', '/clients': 'Clients', '/content': 'Content Studio', '/calendar': 'Calendar', '/employees': 'Employees & Teams', '/tasks': 'Tasks', '/budget': 'Budget & Expenses', '/reports': 'Reports', '/analytics': 'Performance Analytics', '/assistant': 'AI Assistant', '/integrations': 'Integrations', '/activity': 'Activity Logs', '/platform': 'Platform admin', '/invite': 'Invitation', '/settings': 'Settings', '/portal': 'Client Portal', '/login': 'Sign in', '/welcome': 'Welcome', '/register': 'Create account' };
 
 function TitleSync() {
   const { pathname } = useLocation();
@@ -48,6 +50,12 @@ function TitleSync() {
 }
 
 /** Redirects users away from pages their permissions don't allow (the API enforces it regardless). */
+/** Platform admin page (temporary, for the demo). */
+function PlatformGate({ children }) {
+  const { user } = useAuth();
+  return user?.isPlatformAdmin ? children : <Navigate to="/" replace />;
+}
+
 function Gate({ perm, children }) {
   const { can } = useAuth();
   return perm && !can(perm) ? <Navigate to="/" replace /> : children;
@@ -61,6 +69,7 @@ export default function App() {
         <Route path="/welcome" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/invite/:token" element={<AcceptInvite />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/verify-code" element={<VerifyCode />} />
         <Route path="/reset-password" element={<ResetPassword />} />
@@ -90,6 +99,7 @@ export default function App() {
           <Route path="integrations" element={<Gate perm="manage_integrations"><Integrations /></Gate>} />
           <Route path="activity" element={<Gate perm="view_activity_logs"><Activity /></Gate>} />
           <Route path="settings" element={<Settings />} />
+          <Route path="platform" element={<PlatformGate><Platform /></PlatformGate>} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

@@ -209,7 +209,7 @@ function CompanyTab() {
         <Field label={$t("Currency (ISO code)")} hint={$t("e.g. USD, EUR, GBP, AED")}>{input('currency', { maxLength: 3 })}</Field>
         <Field label={$t("Timezone")}>{input('timezone')}</Field>
         <Field label={$t("Budget warning threshold (%)")} hint={$t("Campaigns at or above this share of budget are flagged.")}>{input('budgetWarningThreshold', { type: 'number', min: 50, max: 100 })}</Field>
-        <div className="sm:col-span-2 pt-2"><Toggle checked={f.allowSignup} disabled={!editable} onChange={(v) => setF({ ...f, allowSignup: v })} label={$t("Allow public sign-up requests")} description={$t("Visitors can request an account from the public site. Every request must be approved here before it can sign in.")} /></div>
+        <div className="sm:col-span-2 pt-2"><Toggle checked={f.allowSignup} disabled={!editable} onChange={(v) => setF({ ...f, allowSignup: v })} label={$t("Accept join requests")} description={$t("People who have your company code can ask to join. You approve each request in Employees.")} /></div>
       </div>
       {editable && <Button className="mt-5" onClick={save}>{$t("Save company settings")}</Button>}
     </Section>

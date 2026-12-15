@@ -96,21 +96,23 @@ function AttentionPanel({ items }) {
  * from real data; the card hides once everything is done (or when dismissed).
  */
 function GettingStarted({ kpis }) {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const manager = can('manage_employees');
-  const [hidden, setHidden] = useState(() => localStorage.getItem('gettingStarted.dismissed') === '1');
+  // Per person: a new company's owner sees the checklist even if someone else hid it on this browser.
+  const storeKey = `gettingStarted.dismissed.${user.id}`;
+  const [hidden, setHidden] = useState(() => localStorage.getItem(storeKey) === '1');
   const users = useApi(manager && !hidden ? '/users' : null, { pageSize: 1 });
   const expenses = useApi(manager && !hidden && can('view_budgets') ? '/budget/expenses' : null, { pageSize: 1 });
   if (!manager || hidden || users.loading || expenses.loading) return null;
   const steps = [
     { done: kpis.totalClients > 0, label: $t('Add your first client'), to: '/clients?new=1', icon: Building2 },
     { done: kpis.totalCampaigns > 0, label: $t('Create a campaign'), to: '/campaigns?new=1', icon: Megaphone },
-    { done: (users.data?.total ?? 0) > 1, label: $t('Invite a team member'), to: '/employees', icon: Users2 },
+    { done: (users.data?.total ?? 0) > 1, label: $t('Invite a team member'), to: '/employees?invite=1', icon: Users2 },
     { done: (expenses.data?.total ?? 0) > 0, label: $t('Record an expense'), to: '/budget', icon: Receipt },
   ];
   const left = steps.filter((s) => !s.done).length;
   if (!left) return null;
-  const dismiss = () => { localStorage.setItem('gettingStarted.dismissed', '1'); setHidden(true); };
+  const dismiss = () => { localStorage.setItem(storeKey, '1'); setHidden(true); };
   return (
     <section className="card p-5">
       <div className="flex items-start justify-between gap-3">

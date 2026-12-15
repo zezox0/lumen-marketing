@@ -4,6 +4,7 @@
  * a matter of describing its columns here.
  */
 import { prisma } from '../../db/prisma.js';
+import { formatEmployeeNo } from '../company.js';
 import { campaignWhere, audienceWhere, clientWhere, taskWhere, expenseWhere, userWhere, and, isManager, canSeeCampaignBudget } from '../scope.js';
 import { spendByCampaign, financials, getWarningThreshold } from '../finance.js';
 import { buildCampaignFilter } from '../../modules/campaigns/controller.js';
@@ -75,10 +76,10 @@ export const EXPORTS = {
     permission: 'manage_employees',
     async load(user) {
       const rows = await prisma.user.findMany({ where: userWhere(user), include: { role: true, teamMemberships: { include: { team: true } } }, orderBy: { fullName: 'asc' } });
-      return rows.map((u) => ({ id: u.id, fullName: u.fullName, email: u.email, username: u.username, phone: u.phone, jobTitle: u.jobTitle, department: u.department, role: u.role.key, isActive: u.isActive, teams: u.teamMemberships.map((m) => m.team.name).join(', '), joinedAt: u.joinedAt, lastLoginAt: u.lastLoginAt }));
+      return rows.map((u) => ({ staffNo: formatEmployeeNo(u.employeeNo) ?? '', fullName: u.fullName, email: u.email, username: u.username, phone: u.phone, jobTitle: u.jobTitle, department: u.department, role: u.role.key, isActive: u.isActive, teams: u.teamMemberships.map((m) => m.team.name).join(', '), joinedAt: u.joinedAt, lastLoginAt: u.lastLoginAt }));
     },
     columns: [
-      { key: 'id', label: 'ID', format: 'number' }, { key: 'fullName', label: 'Full name' }, { key: 'email', label: 'Email' }, { key: 'username', label: 'Username' },
+      { key: 'staffNo', label: 'Staff no.' }, { key: 'fullName', label: 'Full name' }, { key: 'email', label: 'Email' }, { key: 'username', label: 'Username' },
       { key: 'phone', label: 'Phone' }, { key: 'jobTitle', label: 'Job title' }, { key: 'department', label: 'Department' }, { key: 'role', label: 'Role', format: 'enum' },
       { key: 'isActive', label: 'Active', format: 'bool' }, { key: 'teams', label: 'Teams' }, { key: 'joinedAt', label: 'Joined', format: 'date' }, { key: 'lastLoginAt', label: 'Last login', format: 'datetime' },
     ],

@@ -43,6 +43,13 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  /** Adopts a session the server just opened (new company confirmed, invitation accepted). */
+  const adoptSession = async (data) => {
+    setUser(data.user);
+    await refresh();
+    return data.user;
+  };
+
   const logout = async () => {
     await api.post('/auth/logout').catch(() => {});
     setUser(null);
@@ -52,7 +59,7 @@ export function AuthProvider({ children }) {
     const perms = new Set(user?.permissions ?? []);
     const can = (...keys) => !!user && (user.role === 'ADMIN' || keys.every((k) => perms.has(k)));
     const canAny = (...keys) => !!user && (user.role === 'ADMIN' || keys.some((k) => perms.has(k)));
-    return { user, company, loading, login, verifyLogin, logout, refresh, setUser, can, canAny, isManager: user?.role === 'ADMIN' || user?.role === 'MANAGER', isClient: user?.role === 'CLIENT' };
+    return { user, company, loading, login, verifyLogin, adoptSession, logout, refresh, setUser, can, canAny, isManager: user?.role === 'ADMIN' || user?.role === 'MANAGER', isClient: user?.role === 'CLIENT' };
   }, [user, company, loading, refresh]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

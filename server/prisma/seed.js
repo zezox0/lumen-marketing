@@ -6,6 +6,7 @@
  */
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'node:crypto';
 import { prisma, basePrisma } from '../src/db/prisma.js';
 import { tenant } from '../src/db/tenant.js';
 import { uniqueJoinCode, takeEmployeeNo } from '../src/services/company.js';
@@ -31,6 +32,8 @@ async function seedCompany() {
   const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
   const admin = email ? await basePrisma.user.findUnique({ where: { email }, select: { companyId: true } }) : null;
   let company = admin ? await basePrisma.company.findUnique({ where: { id: admin.companyId } }) : null;
+  // A fresh install: the companies migration already made company #1, so reuse it.
+  company ??= await basePrisma.company.findFirst({ orderBy: { id: 'asc' } });
   company ??= await basePrisma.company.create({ data: { name: 'Lumen Marketing', joinCode: await uniqueJoinCode(), status: 'ACTIVE' } });
   await basePrisma.companySettings.upsert({ where: { id: company.id }, create: { id: company.id, companyName: company.name, currency: 'USD' }, update: {} });
   return company;
@@ -214,12 +217,43 @@ async function seedDemo(admin) {
   console.log(`Demo data created. Demo users share SEED_DEMO_PASSWORD: ${people.map((p) => p[0]).join(', ')}, client.northwind`);
 }
 
+/**
+ * A few small companies beside the demo one, so the platform admin page has something to show.
+ * Their people can't sign in (random passwords) and nothing here touches the demo company.
+ */
+async function seedOtherCompanies() {
+  if ((await basePrisma.company.count()) > 1) return;
+  const role = Object.fromEntries((await basePrisma.role.findMany()).map((r) => [r.key, r.id]));
+  const locked = await bcrypt.hash(randomUUID(), 12);
+  const defs = [
+    ['Nile Digital Agency', 'Yasmin Fawzy', 'EGP', 34, [['Ramadan Offers 2027', 'ACTIVE', 85000], ['Brand Awareness — Cairo', 'PLANNED', 40000]], 4],
+    ['Delta Foods Co.', 'Karim Mansour', 'EGP', 21, [['New Juice Line Launch', 'ACTIVE', 120000], ['Summer Sampling', 'COMPLETED', 30000], ['Retail Promo Q1', 'DRAFT', 25000]], 6],
+    ['Bright Smile Clinics', 'Dr. Laila Samir', 'SAR', 9, [['Free Check-up Week', 'ACTIVE', 18000]], 2],
+  ];
+  for (const [name, owner, currency, daysAgo, campaigns, staff] of defs) {
+    const created = day(-daysAgo);
+    const c = await basePrisma.company.create({ data: { name, joinCode: await uniqueJoinCode(), status: 'ACTIVE', createdAt: created, nextEmployeeNo: staff + 2 } });
+    await basePrisma.companySettings.create({ data: { id: c.id, companyName: name, currency, timezone: 'Africa/Cairo' } });
+    const slug = name.toLowerCase().replace(/[^a-z]+/g, '.').replace(/^\.|\.$/g, '');
+    const o = await basePrisma.user.create({ data: { companyId: c.id, employeeNo: 1, fullName: owner, email: `owner@${slug}.example`, username: `owner.${slug}`, passwordHash: locked, roleId: role.ADMIN, jobTitle: 'Owner', createdAt: created, lastLoginAt: day(-int(0, 5)) } });
+    await basePrisma.company.update({ where: { id: c.id }, data: { ownerId: o.id } });
+    for (let i = 0; i < staff; i++) await basePrisma.user.create({ data: { companyId: c.id, employeeNo: i + 2, fullName: `Staff ${i + 1}`, email: `staff${i + 1}@${slug}.example`, username: `staff${i + 1}.${slug}`, passwordHash: locked, roleId: role.EMPLOYEE, createdAt: created } });
+    const client = await basePrisma.client.create({ data: { companyId: c.id, name: `${name.split(' ')[0]} Retail`, status: 'ACTIVE' } });
+    for (const [cname, status, budget] of campaigns) await basePrisma.campaign.create({ data: { companyId: c.id, name: cname, status, budget, clientId: client.id, createdById: o.id, startDate: day(-int(5, 30)), endDate: day(int(10, 60)) } });
+    await basePrisma.activityLog.create({ data: { companyId: c.id, userId: o.id, action: 'company_created', entityType: 'company', entityId: String(c.id), description: `${owner} created the company workspace`, createdAt: created } });
+  }
+  console.log('Added 3 sample companies for the platform admin page.');
+}
+
 async function main() {
   await seedAccessControl();
   const company = await seedCompany();
   const admin = await seedAdmin(company);
   // Everything below is created inside the demo company (rows get its companyId automatically).
-  if (process.env.SEED_DEMO_DATA === 'true' || process.argv.includes('--demo')) await tenant.run({ companyId: company.id }, () => seedDemo(admin));
+  if (process.env.SEED_DEMO_DATA === 'true' || process.argv.includes('--demo')) {
+    await tenant.run({ companyId: company.id }, () => seedDemo(admin));
+    await seedOtherCompanies();
+  }
   console.log('Seed complete.');
 }
 

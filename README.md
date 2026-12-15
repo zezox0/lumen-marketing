@@ -70,6 +70,17 @@ Data lives in `%LOCALAPPDATA%\mysql84\data`; the root password is in `%LOCALAPPD
 
 ---
 
+## Companies (multi-company workspaces)
+
+Lumen hosts many companies. Each company is a private workspace: its campaigns, clients, people, budgets, reports, integrations and activity log are invisible to every other company.
+
+- **Sign-up as a company owner:** choose "I own a company", confirm the email with a 6-digit code, and the workspace opens with you as its owner (staff no. EMP-0001).
+- **Employees join two ways:** an **email invitation** from Employees → Invite (they pick a password and are in, already approved), or the **company code** (Employees shows it, e.g. `K7QM-4XRP`, plus a share link): they ask to join and the owner approves. Join requests can be closed, and the code regenerated, at any time.
+- **Staff numbers** (EMP-0001, EMP-0002 …) are handed out per company on approval or invitation, and appear in Employees and the Excel export.
+- **The owner's account** can't be demoted, deactivated or deleted.
+- **How isolation is enforced:** `server/src/db/tenant.js` is a Prisma extension that every query goes through. It adds the signed-in user's company to every read/update/delete, stamps it on every new row, and rejects ids that belong to another company (so a `clientId` from another workspace can't be linked in). `server/test/tenant.test.js` checks this from both sides.
+- **Platform admin** (`/platform`, temporary for the demo): the platform operator sees every company with its owner and counts, and can suspend or reactivate a company. Remove `server/src/modules/platform`, `client/src/pages/Platform.jsx` and their route/sidebar entries when it's no longer needed.
+
 ## Security model
 
 - **Authentication**: bcrypt (cost 12) password hashes; random 256‑bit session tokens stored *hashed* in `sessions`; HTTP‑only, `SameSite=Lax` (and `Secure` in production) cookie; session list + revoke; password change revokes other sessions; reset tokens are hashed, single‑use and expire after 1 hour. Login is rate limited and timing‑equalised.
@@ -171,7 +182,7 @@ client/
 
 ```bash
 npm run dev:api        # in one terminal, with demo data seeded
-npm test               # 50 API and security tests (server/test)
+npm test               # 60 API, security and company-isolation tests (server/test)
 ```
 They cover authentication and CSRF, public sign-up with admin approval and closing sign-up, role permissions, dashboard calculations, campaign scoping for employees and clients, CRUD + PATCH semantics + budget maths + audit log, client portal isolation, privilege escalation, report and file exports (PDF/XLSX/CSV), import validation and duplicate detection, honest integration/AI status, and scoped global search, the email sign-in code (2FA) and the password-reset code.
 
@@ -198,6 +209,7 @@ They drive the real interface: sign-in (right and wrong password), redirect to s
 - [x] Activity logs, settings, client portal
 - [x] End‑to‑end API tests, browser verification
 - [x] Playwright browser tests (`e2e/`)
+- [x] Multi-company workspaces: owner sign-up, invitations, company code, staff numbers, platform admin
 - [x] Two-step sign-in with an emailed code (Settings → Security)
 - [x] Weekly summary email with AI recommendations (Sundays; Settings → Notifications)
 - [x] Restore demo data button for presentations (Settings → System, demo mode only)

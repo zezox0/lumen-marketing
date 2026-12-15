@@ -51,7 +51,7 @@ before(async () => {
   const adminRole = await db.role.findUnique({ where: { key: 'ADMIN' } });
   const company = await db.company.create({ data: { name: `Rival Co ${STAMP}`, joinCode: `T${String(STAMP).slice(-3)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`, status: 'ACTIVE', nextEmployeeNo: 2 } });
   await db.companySettings.create({ data: { id: company.id, companyName: company.name, currency: 'EGP' } });
-  const owner = await db.user.create({ data: { companyId: company.id, employeeNo: 1, email: `owner${STAMP}@rival.example`, username: `rival${STAMP}`, fullName: 'Rival Owner', passwordHash: await bcrypt.hash(B.password, 10), roleId: adminRole.id } });
+  const owner = await db.user.create({ data: { companyId: company.id, employeeNo: 1, email: `owner${STAMP}@rival.example`, username: `rival${STAMP}`, fullName: 'Rival Owner', passwordHash: await bcrypt.hash(B.password, 12), roleId: adminRole.id } });
   await db.company.update({ where: { id: company.id }, data: { ownerId: owner.id } });
   const client = await db.client.create({ data: { companyId: company.id, name: `Rival Client ${STAMP}` } });
   const campaign = await db.campaign.create({ data: { companyId: company.id, name: `Rival Secret Campaign ${STAMP}`, clientId: client.id, budget: 777 } });
@@ -152,7 +152,7 @@ test('a confirmed sign-up code activates the new company and signs the owner in'
   const adminRole = await db.role.findUnique({ where: { key: 'ADMIN' } });
   const c = await db.company.create({ data: { name: `Pending Co ${STAMP}`, joinCode: `P${String(STAMP).slice(-3)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`, status: 'PENDING' } });
   try {
-    const u = await db.user.create({ data: { companyId: c.id, employeeNo: 1, email: `new${STAMP}@pending.example`, username: `pending${STAMP}`, fullName: 'New Owner', passwordHash: await bcrypt.hash('Pendingtest123', 10), roleId: adminRole.id, isActive: false } });
+    const u = await db.user.create({ data: { companyId: c.id, employeeNo: 1, email: `new${STAMP}@pending.example`, username: `pending${STAMP}`, fullName: 'New Owner', passwordHash: await bcrypt.hash('Pendingtest123', 12), roleId: adminRole.id, isActive: false } });
     await db.company.update({ where: { id: c.id }, data: { ownerId: u.id } });
     const s = new Session(`10.25.${Math.floor(Math.random() * 250)}.1`);
     assert.equal((await s.login(u.username, 'Pendingtest123')).status, 401, 'no sign-in before the email is confirmed');
