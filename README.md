@@ -40,9 +40,9 @@ Sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`. With `SEED_DEMO_DATA=tr
 This machine had MySQL 8.4 installed via `winget install Oracle.MySQL`, initialised as a user process (no Windows service):
 
 ```powershell
-& "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysqld.exe" --defaults-file="$env:LOCALAPPDATA\mysql84\my.ini" --console
+& "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysqld.exe" --defaults-file="$env:USERPROFILE\lumen-database\my.ini" --console
 ```
-Data lives in `%LOCALAPPDATA%\mysql84\data`; the root password is in `%LOCALAPPDATA%\mysql84\root-password.txt`; the app connects as the `mkt_app` user from `server/.env`. To run it as a service instead: `mysqld --install MySQL84 --defaults-file=…` from an elevated prompt.
+Data lives in `%USERPROFILE%\lumen-database\data`; the root password is in `%USERPROFILE%\lumen-database\root-password.txt`; the app connects as the `mkt_app` user from `server/.env`. To run it as a service instead: `mysqld --install MySQL84 --defaults-file=…` from an elevated prompt.
 
 ---
 

@@ -44,7 +44,7 @@ The work below closes the gaps that were found.
 
 ## 3. Action needed from you
 
-1. **Lock down the database** (two minutes). Run this from PowerShell and enter the root password from `%LOCALAPPDATA%\Packages\AnthropicPBC.Claude_fnn82j28hfe8t\LocalCache\Local\mysql84\root-password.txt` (the Claude app stores its files in this folder; it is not under `%LOCALAPPDATA%\mysql84`) when asked:
+1. **Lock down the database** (two minutes). Run this from PowerShell and enter the root password from `%USERPROFILE%\lumen-database\root-password.txt` (the Claude app stores its files in this folder; it is not under `%LOCALAPPDATA%\mysql84`) when asked:
    ```
    Get-Content server\security\lockdown-db.sql | & "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -uroot -p -h127.0.0.1
    ```
