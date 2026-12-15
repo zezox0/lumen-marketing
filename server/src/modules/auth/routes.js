@@ -3,9 +3,13 @@ import { requireAuth } from '../../middleware/auth.js';
 import { loginLimiter, accountLimiter, otpLimiter } from '../../middleware/security.js';
 import * as c from './controller.js';
 import * as otp from './otp.js';
+import * as twoFactor from './twofactor.js';
 
 const r = Router();
 r.post('/login', loginLimiter, c.login);
+r.post('/login/verify', otpLimiter, twoFactor.verifyLogin);
+r.post('/login/resend', accountLimiter, twoFactor.resendLogin);
+r.post('/two-factor', requireAuth, loginLimiter, twoFactor.setTwoFactor);
 r.post('/logout', c.logout);
 r.get('/me', c.me);
 r.get('/public', c.publicInfo);

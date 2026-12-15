@@ -65,6 +65,7 @@ export async function loadUser(userId) {
     themePreference: user.themePreference,
     language: user.language,
     notificationPrefs: user.notificationPrefs ?? {},
+    twoFactorEnabled: user.twoFactorEnabled,
     permissions: user.role.key === 'ADMIN' ? new Set(user.role.permissions.map((rp) => rp.permission.key)) : perms,
   };
 }

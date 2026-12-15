@@ -81,6 +81,8 @@ model User {
   /// Self-registered account waiting for an administrator to approve it.
   signupPending     Boolean   @default(false)
   notificationPrefs Json?
+  /// Sign-in needs a 6-digit code sent to the user's email after the password.
+  twoFactorEnabled  Boolean   @default(false)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -90,6 +92,7 @@ model User {
   sessions            Session[]
   resetTokens         PasswordResetToken[]
   resetOtps           PasswordResetOtp[]
+  loginChallenges     LoginChallenge[]
   assignments         CampaignAssignment[]
   teamMemberships     TeamMember[]
   ledTeams            Team[]               @relation("TeamLead")
@@ -154,6 +157,25 @@ model PasswordResetOtp {
 
   @@index([userId, createdAt])
   @@map("password_reset_otps")
+}
+
+/// Second sign-in step: the password was right, now a 6-digit code from email is needed.
+/// The id is the opaque challenge handle the browser holds; only an HMAC of the code is stored.
+model LoginChallenge {
+  id         String    @id @default(cuid())
+  userId     Int
+  codeHash   String    @db.VarChar(128)
+  attempts   Int       @default(0)
+  sends      Int       @default(1)
+  lastSentAt DateTime  @default(now())
+  expiresAt  DateTime
+  consumedAt DateTime?
+  ip         String?   @db.VarChar(64)
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("login_challenges")
 }
 
 // ───────────────────────────── Clients ─────────────────────────────

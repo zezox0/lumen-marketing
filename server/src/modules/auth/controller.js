@@ -9,6 +9,7 @@ import { parseBody, badRequest, unauthorized, notFound } from '../../utils/http.
 import { logActivity, notify } from '../../utils/activity.js';
 import { sha256 } from '../../utils/crypto.js';
 import { zOptStr } from '../../utils/query.js';
+import { startChallenge } from './twofactor.js';
 
 export const passwordSchema = z
   .string()
@@ -28,7 +29,7 @@ export const hashPassword = (pw) => bcrypt.hash(pw, BCRYPT_ROUNDS);
 /** Per-account lockout: this many failures inside the window locks the account for the window. */
 export const LOCKOUT = { attempts: 5, windowMs: 15 * 60 * 1000 };
 
-async function recentFailures(userId) {
+export async function recentFailures(userId) {
   const since = new Date(Date.now() - LOCKOUT.windowMs);
   const lastOk = await prisma.activityLog.findFirst({ where: { userId, action: { in: ['login', 'password_reset'] }, createdAt: { gte: since } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
   return prisma.activityLog.count({ where: { userId, action: 'login_failed', createdAt: { gte: lastOk?.createdAt ?? since } } });
@@ -58,7 +59,12 @@ export async function login(req, res) {
       ? 'Your account is waiting for administrator approval. You will be able to sign in once it is approved.'
       : 'This account has been deactivated. Contact your administrator.');
   }
+  if (user.twoFactorEnabled) return startChallenge(req, res, user);
+  await finishLogin(req, res, user);
+}
 
+/** Issues the session once every sign-in step has passed. */
+export async function finishLogin(req, res, user) {
   // Session fixation: discard any session the browser arrived with, then issue a new one.
   if (req.sessionId) await prisma.session.delete({ where: { id: req.sessionId } }).catch(() => {});
   const token = await createSession(user.id, req);

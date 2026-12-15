@@ -443,4 +443,47 @@ test('env: production refuses insecure configuration', () => {
   assert.ok(checkEnv({ ...base, SEED_ADMIN_PASSWORD: 'x' }).warnings.some((w) => /SEED_ADMIN_PASSWORD/.test(w)));
 });
 
+// ── Two-step sign-in (email code) ─────────────────────────────────────────
+test('2FA: a sign-in code is needed after the password; wrong codes are refused and counted', async () => {
+  const crypto = await import('node:crypto');
+  const key = Buffer.from(crypto.hkdfSync('sha256', Buffer.from(process.env.ENCRYPTION_KEY, 'hex'), Buffer.alloc(0), 'lumen/login-2fa/v1', 32));
+  const u = await db.user.findFirst({ where: { role: { key: 'EMPLOYEE' }, isActive: true, username: { notIn: ['liam.ortiz', 'jonas.weber'] } } });
+  const plant = async (code) => {
+    const id = crypto.randomUUID();
+    await db.loginChallenge.create({ data: { id, userId: u.id, codeHash: crypto.createHmac('sha256', key).update(`${id}:${code}`).digest('hex'), expiresAt: new Date(Date.now() + 5 * 60000) } });
+    return id;
+  };
+  try {
+    const s = new Session(`10.12.${Math.floor(Math.random() * 250)}.1`);
+    await s.req('GET', '/auth/me');
+    // Turning it on needs the current password.
+    const me = new Session(`10.13.${Math.floor(Math.random() * 250)}.1`);
+    assert.equal((await me.login(u.username, process.env.SEED_DEMO_PASSWORD)).status, 200);
+    assert.equal((await me.req('POST', '/auth/two-factor', { enabled: true, password: 'wrong-password' })).status, 400);
+
+    const id = await plant('135791');
+    const wrong = await s.req('POST', '/auth/login/verify', { challengeId: id, code: '000000' });
+    assert.equal(wrong.status, 400);
+    assert.equal((await s.req('GET', '/auth/me')).body.user, null, 'no session after a wrong code');
+    assert.ok(await logged({ action: 'login_failed', userId: u.id }), 'wrong code counted as a failed login');
+    assert.equal((await s.req('POST', '/auth/login/verify', { challengeId: crypto.randomUUID(), code: '135791' })).status, 400, 'code is bound to its challenge');
+
+    const ok = await s.req('POST', '/auth/login/verify', { challengeId: id, code: '135791' });
+    assert.equal(ok.status, 200);
+    assert.equal((await s.req('GET', '/auth/me')).body.user?.id, u.id, 'session issued after the right code');
+    const other = new Session(`10.14.${Math.floor(Math.random() * 250)}.1`);
+    await other.req('GET', '/auth/me');
+    const again = await other.req('POST', '/auth/login/verify', { challengeId: id, code: '135791' });
+    assert.equal(again.status, 400, 'a code works only once');
+
+    const stored = await db.loginChallenge.findUnique({ where: { id } });
+    assert.match(stored.codeHash, /^[0-9a-f]{64}$/, 'only a hash is stored');
+    assert.ok(!stored.codeHash.includes('135791'));
+  } finally {
+    await db.loginChallenge.deleteMany({ where: { userId: u.id } });
+    await db.activityLog.deleteMany({ where: { userId: u.id, action: 'login_failed' } });
+    await db.user.update({ where: { id: u.id }, data: { twoFactorEnabled: false } });
+  }
+});
+
 test('done', async () => { await db.$disconnect(); });

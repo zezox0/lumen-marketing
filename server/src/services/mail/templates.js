@@ -32,8 +32,29 @@ const COPY = {
   },
 };
 
-export function otpEmail({ name, code, minutes, appName, lang = 'en' }) {
-  const c = COPY[lang] ?? COPY.en;
+/** Wording for the sign-in code (two-step verification); everything else is shared with the reset email. */
+const LOGIN_COPY = {
+  en: {
+    subject: (code, app) => `${code} is your ${app} sign-in code`,
+    preheader: (min) => `Use this code to finish signing in. It expires in ${min} minutes.`,
+    title: 'Your sign-in code',
+    body: 'Your password was entered correctly. To finish signing in, enter this code:',
+    ignore: "If you didn't just try to sign in, someone knows your password. Change it right away; without this code they can't get in.",
+    footer: (app) => `You received this email because two-step verification is on for your ${app} account.`,
+  },
+  ar: {
+    subject: (code, app) => `${code} هو رمز تسجيل الدخول إلى ${app}`,
+    preheader: (min) => `استخدم هذا الرمز لإكمال تسجيل الدخول. ينتهي خلال ${min} دقائق.`,
+    title: 'رمز تسجيل الدخول',
+    body: 'تم إدخال كلمة المرور بشكل صحيح. لإكمال تسجيل الدخول أدخل هذا الرمز:',
+    ignore: 'إذا لم تحاول تسجيل الدخول الآن، فهناك من يعرف كلمة المرور. غيّرها فورًا؛ لن يتمكن من الدخول بدون هذا الرمز.',
+    footer: (app) => `وصلتك هذه الرسالة لأن التحقق بخطوتين مفعّل لحسابك في ${app}.`,
+  },
+};
+
+export function otpEmail({ name, code, minutes, appName, lang = 'en', purpose = 'reset' }) {
+  const base = COPY[lang] ?? COPY.en;
+  const c = purpose === 'login' ? { ...base, ...(LOGIN_COPY[lang] ?? LOGIN_COPY.en) } : base;
   const rtl = lang === 'ar';
   const dir = rtl ? 'rtl' : 'ltr';
   const align = rtl ? 'right' : 'left';

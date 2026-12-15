@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Languages, User, ShieldCheck, Bell, Palette, Building2, Server, Database, Sun, Moon, Monitor, Upload, Trash2, LogOut, Laptop, CheckCircle2, XCircle } from 'lucide-react';
+import { Languages, User, ShieldCheck, Bell, Palette, Building2, Server, Database, Sun, Moon, Monitor, Upload, Trash2, LogOut, Laptop, CheckCircle2, XCircle, KeyRound } from 'lucide-react';
 import clsx from 'clsx';
 import { useApi } from '../hooks/useApi';
 import { useAuth } from '../context/AuthContext';
@@ -50,6 +50,37 @@ function ProfileTab() {
   );
 }
 
+/** Two-step verification: after the password, a 6-digit code is emailed at every sign-in. */
+function TwoFactorSection() {
+  const { user, setUser } = useAuth();
+  const toast = useToast();
+  const on = !!user?.twoFactorEnabled;
+  const [password, setPassword] = useState('');
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      await api.post('/auth/two-factor', { enabled: !on, password });
+      setUser({ ...user, twoFactorEnabled: !on });
+      setPassword('');
+      toast.success(on ? $t('Two-step verification is off') : $t('Two-step verification is on'), on ? undefined : $t('Next time you sign in, we will email you a code.'));
+    } catch (e) { setErr(fieldErrors(e).password ?? errorMessage(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Section title={$t('Two-step verification')} icon={KeyRound} subtitle={$t('After your password, enter a 6-digit code we email you. Recommended for administrators.')}>
+      <div className="flex items-center gap-2 mb-4">
+        {on ? <Badge tone="emerald">{$t('On')}</Badge> : <Badge tone="slate">{$t('Off')}</Badge>}
+        <span className="text-[13px] text-ink-2">{on ? $t('Codes go to {email}', { email: user.email }) : $t('Only your password is needed to sign in.')}</span>
+      </div>
+      <div className="flex flex-wrap items-end gap-3 max-w-xl">
+        <Field label={$t('Current password')} error={err} className="flex-1 min-w-[220px]"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Button variant={on ? 'secondary' : 'primary'} loading={busy} disabled={!password} onClick={save}>{on ? $t('Turn off') : $t('Turn on')}</Button>
+      </div>
+    </Section>
+  );
+}
+
 function SecurityTab() {
   const toast = useToast();
   const sessions = useApi('/auth/sessions');
@@ -72,6 +103,7 @@ function SecurityTab() {
         </div>
         <Button className="mt-4" loading={busy} disabled={!pw.currentPassword || !pw.newPassword} onClick={change}>{$t("Update password")}</Button>
       </Section>
+      <TwoFactorSection />
       <Section title={$t("Active sessions")} icon={Laptop} subtitle={$t("Devices currently signed in to your account. Sessions expire automatically.")}>
         {sessions.loading && !sessions.data ? <Spinner /> : (
           <ul className="divide-y divide-line">{(sessions.data?.items ?? []).map((s) => (
