@@ -58,7 +58,7 @@ async function registerOwner(req, res, d) {
   const joinCode = await uniqueJoinCode();
   const { user } = await basePrisma.$transaction(async (tx) => {
     const company = await tx.company.create({ data: { name: d.companyName, joinCode, status: 'PENDING', nextEmployeeNo: 2 } });
-    await tx.companySettings.create({ data: { id: company.id, companyName: d.companyName, email: d.email } });
+    await tx.companySettings.create({ data: { id: company.id, companyName: d.companyName, email: d.email, currency: 'EGP', timezone: 'Africa/Cairo' } });
     const user = await tx.user.create({
       data: {
         companyId: company.id, employeeNo: 1, fullName: d.fullName, email: d.email, username: d.username, jobTitle: d.jobTitle ?? 'Owner',
