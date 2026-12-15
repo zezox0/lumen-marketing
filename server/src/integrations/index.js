@@ -1,4 +1,4 @@
-import { prisma } from '../db/prisma.js';
+import { prisma, basePrisma } from '../db/prisma.js';
 import { tenant } from '../db/tenant.js';
 import { encrypt, decrypt, randomToken } from '../utils/crypto.js';
 import { badRequest, HttpError } from '../utils/http.js';
@@ -27,9 +27,26 @@ export function integrationEnvStatus() {
 const byProvider = (provider) => ({ companyId_provider: { companyId: tenant.companyId(), provider } });
 const ensureRow = (provider) => prisma.integration.upsert({ where: byProvider(provider), create: { provider }, update: {}, include: { accounts: true } });
 
-/** Cards for the Integrations page. "CONNECTED" is only shown after a successful verification call. */
-export async function listIntegrations() {
+/**
+ * The WhatsApp number in server/.env is one number for the whole server, so only the platform
+ * operator's own company may use it. Otherwise any company could message people from that number.
+ */
+export async function canUseServerWhatsApp() {
+  const companyId = tenant.companyId();
+  return companyId != null && (await basePrisma.user.count({ where: { companyId, isPlatformAdmin: true } })) > 0;
+}
+
+/** What a company sees when the platform has not switched an integration on. Never names server settings. */
+export const NOT_AVAILABLE = 'This integration is not available yet.';
+
+/**
+ * Cards for the Integrations page. "CONNECTED" is only shown after a successful verification call.
+ * Companies are customers of the platform: which server settings are missing is the operator's
+ * business, so only `technical` callers (the platform admin) get `missingEnv` and the provider docs.
+ */
+export async function listIntegrations({ technical = false } = {}) {
   const rows = await Promise.all(CATALOG.map((c) => ensureRow(c.key)));
+  const ownWhatsApp = await canUseServerWhatsApp();
   return CATALOG.map((c, i) => {
     const row = rows[i];
     const missing = c.provider.missingEnv();
@@ -40,9 +57,11 @@ export async function listIntegrations() {
       accounts = fb.accounts.filter((a) => a.type === 'instagram');
       status = missing.length ? 'NOT_CONFIGURED' : fb.status === 'CONNECTED' ? (accounts.length ? 'CONNECTED' : 'DISCONNECTED') : fb.status === 'ERROR' ? 'ERROR' : 'DISCONNECTED';
     }
+    if (c.key === 'WHATSAPP' && !ownWhatsApp) status = 'NOT_CONFIGURED';
+    if (!technical && status === 'NOT_CONFIGURED') status = 'UNAVAILABLE';
     return {
-      key: c.key, slug: c.slug, name: c.name, description: c.description, docs: c.docs, linkedTo: c.linkedTo ?? null,
-      oauth: c.provider.oauth, status, missingEnv: missing,
+      key: c.key, slug: c.slug, name: c.name, description: c.description, linkedTo: c.linkedTo ?? null,
+      oauth: c.provider.oauth, status, ...(technical ? { missingEnv: missing, docs: c.docs } : {}),
       externalUser: c.key === 'INSTAGRAM' ? null : row.externalUser,
       connectedAt: row.connectedAt, verifiedAt: row.verifiedAt, lastSyncAt: c.key === 'INSTAGRAM' ? rows[1].lastSyncAt : row.lastSyncAt,
       lastSyncStatus: c.key === 'INSTAGRAM' ? rows[1].lastSyncStatus : row.lastSyncStatus,
@@ -56,7 +75,7 @@ export async function startOAuth(slug, userId) {
   const p = providerFor(slug);
   if (!p.oauth) throw badRequest('This integration does not use OAuth');
   const missing = p.missingEnv();
-  if (missing.length) throw new HttpError(400, `Not configured. Set ${missing.join(', ')} on the server.`);
+  if (missing.length) throw new HttpError(400, NOT_AVAILABLE);
   const state = randomToken(32);
   await prisma.oAuthState.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   await prisma.oAuthState.create({ data: { state, provider: slug, userId, expiresAt: new Date(Date.now() + 10 * 60 * 1000) } });
@@ -126,7 +145,7 @@ export async function setSelectedAccounts(slug, ids) {
 
 export async function connectWhatsApp(userId) {
   const missing = whatsapp.missingEnv();
-  if (missing.length) throw new HttpError(400, `Not configured. Set ${missing.join(', ')} on the server.`);
+  if (missing.length || !(await canUseServerWhatsApp())) throw new HttpError(400, NOT_AVAILABLE);
   await ensureRow('WHATSAPP');
   try {
     const v = await whatsapp.verify();

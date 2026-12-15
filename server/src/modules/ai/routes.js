@@ -5,7 +5,7 @@ import { prisma } from '../../db/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { aiLimiter } from '../../middleware/security.js';
 import { parseBody, toInt, notFound, HttpError } from '../../utils/http.js';
-import { getProvider, aiStatus, describeAiError } from '../../ai/index.js';
+import { getProvider, aiStatusFor, describeAiErrorFor } from '../../ai/index.js';
 import { toolsFor, runTool } from '../../ai/tools.js';
 import { systemPrompt } from '../../ai/prompt.js';
 import { campaignWhere, clientWhere, audienceWhere, and } from '../../services/scope.js';
@@ -14,7 +14,7 @@ import { logActivity } from '../../utils/activity.js';
 const r = Router();
 r.use(requirePermission('use_ai_assistant'));
 
-r.get('/status', (_req, res) => res.json(aiStatus()));
+r.get('/status', (req, res) => res.json(aiStatusFor(req.user)));
 
 async function ownConversation(user, id) {
   // Conversations are private: only the owner can read or modify them.
@@ -131,7 +131,7 @@ async function respond(req, res, conversation, pageContext) {
   } catch (err) {
     if (abort.signal.aborted) return res.end();
     console.error('AI error', err);
-    const msg = describeAiError(err) ?? 'The assistant could not respond. Please try again.';
+    const msg = describeAiErrorFor(req.user, err) ?? 'The assistant could not respond. Please try again.';
     const saved = await prisma.aiMessage.create({ data: { conversationId: conversation.id, role: 'assistant', content: msg, isError: true } });
     send({ type: 'error', error: msg, message: saved });
   }
@@ -144,7 +144,7 @@ const messageSchema = z.object({
 });
 
 function requireConfigured() {
-  if (!getProvider()) throw new HttpError(503, `AI assistant is not configured: ${aiStatus().reason}`);
+  if (!getProvider()) throw new HttpError(503, 'The AI assistant is not available right now.');
 }
 
 r.post('/conversations/:id/messages', aiLimiter, async (req, res) => {
@@ -183,7 +183,7 @@ r.post('/insights', aiLimiter, async (req, res) => {
     res.json({ text: result.text, generatedAt: new Date(), model: result.model });
   } catch (err) {
     console.error('AI insights error', err);
-    throw new HttpError(502, describeAiError(err) ?? 'Could not generate insights');
+    throw new HttpError(502, describeAiErrorFor(req.user, err) ?? 'Could not generate insights');
   }
 });
 

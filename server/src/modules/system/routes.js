@@ -150,7 +150,11 @@ settingsRouter.patch('/join-code', requireStaff, requirePermission('manage_setti
   res.json({ allowSignup });
 });
 
-/** Read-only configuration status. Never returns secret values — only whether they are set. */
+/**
+ * Read-only status. Never returns secret values. The server's own configuration (database, AI
+ * provider, which integration settings are missing) is only for the platform operator; a company's
+ * managers get their data counts.
+ */
 settingsRouter.get('/system-status', requireStaff, async (req, res) => {
   const [counts, dbOk] = await Promise.all([
     isManager(req.user)
@@ -159,9 +163,7 @@ settingsRouter.get('/system-status', requireStaff, async (req, res) => {
     prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false),
   ]);
   res.json({
-    database: { connected: dbOk, provider: 'MySQL' },
-    ai: aiStatus(),
-    integrations: integrationEnvStatus(),
+    ...(req.user.isPlatformAdmin ? { database: { connected: dbOk, provider: 'MySQL' }, ai: aiStatus(), integrations: integrationEnvStatus() } : {}),
     data: counts ? { campaigns: counts[0], clients: counts[1], users: counts[2], activityLogs: counts[3], imports: counts[4], exports: counts[5] } : null,
   });
 });

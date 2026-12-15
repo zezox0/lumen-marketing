@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Plug, RefreshCw, Unplug, Settings2, ExternalLink, CheckCircle2, AlertTriangle, CircleDashed, Clock, Send, KeyRound, MessageCircle, Sparkles } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Plug, RefreshCw, Unplug, Settings2, ExternalLink, CheckCircle2, AlertTriangle, CircleDashed, Clock, Send, KeyRound, MessageCircle, Sparkles, Hourglass, HelpCircle, Megaphone } from 'lucide-react';
 import clsx from 'clsx';
 import { useApi } from '../hooks/useApi';
 import { useOptions } from '../hooks/useOptions';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../lib/api';
 import { ago, dateTime, humanize, number } from '../lib/format';
 import { PageHeader, Button, Card, Badge, Modal, Checkbox, ErrorState, SkeletonCards, useConfirm, Field, Input, Select, Spinner } from '../components/ui';
@@ -23,12 +24,34 @@ const STATUS = {
   NOT_CONFIGURED: { label: 'Setup required', icon: KeyRound, tone: 'amber' },
   ERROR: { label: 'Connection error', icon: AlertTriangle, tone: 'rose' },
 };
+/** Server-side setup steps: shown to the platform admin only. */
 const SETUP = {
   GOOGLE_ADS: ['Create an OAuth client (Web) in Google Cloud Console and enable the Google Ads API.', 'Apply for a Google Ads developer token (Standard/Basic access for production accounts).', 'Add the redirect URI shown below to the OAuth client.', 'Set GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_ADS_DEVELOPER_TOKEN (and GOOGLE_ADS_LOGIN_CUSTOMER_ID for MCC) in server/.env and restart.'],
   FACEBOOK: ['Create a Meta app (Business type) at developers.facebook.com and add Facebook Login + Marketing API.', 'Request ads_read, pages_read_engagement, read_insights, instagram_basic, instagram_manage_insights via App Review for production.', 'Add the redirect URI shown below as a valid OAuth redirect.', 'Set META_APP_ID and META_APP_SECRET in server/.env and restart.'],
   INSTAGRAM: ['Instagram Business/Creator accounts are reached through a linked Facebook Page.', 'Configure and connect “Facebook & Meta Ads” — linked Instagram accounts appear automatically.'],
   WHATSAPP: ['Set up the WhatsApp Business Platform (Cloud API) in your Meta app and register a business phone number.', 'Create a System User with whatsapp_business_messaging + whatsapp_business_management and generate a permanent token.', 'Set WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_BUSINESS_ACCOUNT_ID, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN in server/.env.', 'Configure the webhook callback URL below with your verify token, subscribed to “messages”.'],
 };
+
+/** What a company needs on its own side before connecting. No server settings here. */
+const NEEDS = {
+  GOOGLE_ADS: ['A Google account that can open your Google Ads account.', 'Press “Connect”, sign in to Google and approve access.', 'Choose which ad accounts to sync. Your campaigns and their results then appear here.'],
+  FACEBOOK: ['A Facebook account that manages your Page and your ad account.', 'Press “Connect”, sign in to Facebook and choose your Pages and ad accounts.', 'Choose what to sync. Your campaigns and their results then appear here.'],
+  INSTAGRAM: ['Your Instagram account must be a professional account (Business or Creator).', 'Link it to your Facebook Page from the Instagram settings.', 'Connect “Facebook & Meta Ads” and your Instagram account appears here automatically.'],
+  WHATSAPP: ['A WhatsApp Business number that is verified with Meta.', 'Message templates that Meta has approved.', 'Press “Connect” to verify the number, then send approved templates from here.'],
+};
+
+/** An integration the platform has not switched on: say so plainly, with nothing to press. */
+function UnavailableCard({ item }) {
+  return (
+    <div className="card p-5 flex items-start gap-4 bg-surface-2/40">
+      <span className="grid place-items-center size-12 rounded-2xl bg-surface-2 border border-line shrink-0 grayscale opacity-60">{LOGO[item.key]}</span>
+      <div className="flex-1 min-w-0">
+        <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-[16px] text-ink-2">{$t(item.name)}</h3><Badge tone="slate" dot={false}><Hourglass className="size-3" />{$t('Not available yet')}</Badge></div>
+        <p className="text-[13px] text-ink-3 mt-1">{$t(item.description)}</p>
+      </div>
+    </div>
+  );
+}
 
 function WhatsAppPanel() {
   const toast = useToast();
@@ -109,9 +132,11 @@ function ConfigureModal({ item, onClose, onChanged }) {
 
 export default function Integrations() {
   const toast = useToast();
+  const { user, can } = useAuth();
+  const operator = !!user?.isPlatformAdmin;
   const [params, setParams] = useSearchParams();
   const { data, loading, error, reload } = useApi('/integrations');
-  const { data: sys } = useApi('/settings/system-status');
+  const { data: sys } = useApi(operator ? '/settings/system-status' : null);
   const [busy, setBusy] = useState(null);
   const [configure, setConfigure] = useState(null);
   const [setup, setSetup] = useState(null);
@@ -138,10 +163,12 @@ export default function Integrations() {
   };
   const disconnect = (item) => confirm({ title: $t('Disconnect {name}?', { name: $t(item.name) }), description: $t("Stored tokens are deleted and revoked where the provider supports it. Previously synced metrics remain, labelled with their source."), confirmLabel: $t("Disconnect"), onConfirm: async () => { try { await api.post(`/integrations/${item.slug}/disconnect`); toast.success($t("Disconnected")); reload(); } catch (e) { toast.error($t("Failed"), errorMessage(e)); } } });
   const apiBase = `${window.location.origin}/api`;
+  const usable = (data?.items ?? []).filter((i) => i.status !== 'UNAVAILABLE');
+  const unavailable = (data?.items ?? []).filter((i) => i.status === 'UNAVAILABLE');
 
   return (
     <div className="animate-fade space-y-5">
-      <PageHeader title={$t("Integrations")} subtitle={$t("Connect ad platforms and messaging through their official APIs. Status is only “connected” after the provider verifies the credentials.")} />
+      <PageHeader title={$t("Integrations")} subtitle={operator ? $t("Connect ad platforms and messaging through their official APIs. Status is only “connected” after the provider verifies the credentials.") : $t('Connect your ad accounts and their results come in automatically.')} />
       {sys?.ai && (
         <Card className="flex items-center gap-4">
           <span className="grid place-items-center size-11 rounded-xl bg-gradient-to-br from-indigo-500 to-teal-500 text-white"><Sparkles className="size-5" /></span>
@@ -150,8 +177,19 @@ export default function Integrations() {
         </Card>
       )}
       {error ? <ErrorState message={error} onRetry={reload} /> : loading && !data ? <SkeletonCards count={4} h="h-64" className="grid gap-4 md:grid-cols-2" /> : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {data.items.map((i) => {
+        <>
+        {!usable.length && (
+          <div className="card p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center gap-5">
+            <span className="grid place-items-center size-14 rounded-2xl bg-brand-soft text-brand shrink-0"><Plug className="size-6" /></span>
+            <div className="flex-1">
+              <h2 className="font-extrabold text-[17px]">{$t('Connecting ad accounts is not available yet')}</h2>
+              <p className="mt-1 text-[13.5px] text-ink-2 max-w-2xl leading-relaxed">{$t('You don’t need to do anything here. Everything else works normally: add your campaigns yourself or import them from an Excel file.')}</p>
+            </div>
+            {can('view_campaigns') && <Link to="/campaigns"><Button icon={Megaphone}>{$t('Go to campaigns')}</Button></Link>}
+          </div>
+        )}
+        {!!usable.length && <div className="grid gap-4 md:grid-cols-2">
+          {usable.map((i) => {
             const st = STATUS[i.status];
             const linked = !!i.linkedTo;
             return (
@@ -168,7 +206,7 @@ export default function Integrations() {
                   <div className="rounded-lg bg-surface-2 px-3 py-2"><div className="text-ink-3 flex items-center gap-1"><Clock className="size-3" />{$t("Last sync")}</div><div className="font-semibold">{i.lastSyncAt ? ago(i.lastSyncAt) : $t("Never")}{i.lastSyncStatus && <span className={clsx('ms-1 font-normal', i.lastSyncStatus === 'failed' ? 'text-rose-500' : 'text-ink-3')}>· {i.lastSyncStatus}</span>}</div></div>
                 </div>
                 {i.lastError && <p className="mt-3 text-[12px] text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 rounded-lg px-3 py-2">{i.lastError}</p>}
-                {i.status === 'NOT_CONFIGURED' && <p className="mt-3 text-[12px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 rounded-lg px-3 py-2">{$t("Missing on the server:")}{' '}<span className="font-mono">{i.missingEnv.join(', ')}</span></p>}
+                {i.status === 'NOT_CONFIGURED' && i.missingEnv && <p className="mt-3 text-[12px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 rounded-lg px-3 py-2">{$t("Missing on the server:")}{' '}<span className="font-mono">{i.missingEnv.join(', ')}</span></p>}
                 <div className="mt-auto pt-4 flex flex-wrap gap-2">
                   {linked ? (
                     <span className="text-[12.5px] text-ink-3 py-2">{$t("Managed through the Facebook & Meta connection.")}</span>
@@ -181,19 +219,22 @@ export default function Integrations() {
                   ) : (
                     <Button size="sm" icon={Plug} disabled={i.status === 'NOT_CONFIGURED'} loading={busy === `${i.key}:connect`} onClick={() => act(i, 'connect')}>{i.status === 'ERROR' ? $t("Reconnect") : $t("Connect")}</Button>
                   )}
-                  <Button size="sm" variant="ghost" icon={KeyRound} onClick={() => setSetup(i)}>{$t("Setup guide")}</Button>
+                  <Button size="sm" variant="ghost" icon={operator ? KeyRound : HelpCircle} onClick={() => setSetup(i)}>{operator ? $t("Setup guide") : $t('How it works')}</Button>
                 </div>
               </div>
             );
           })}
-          <div className="card p-5 border-dashed flex flex-col items-center justify-center text-center text-ink-3 min-h-[200px]">
+          {operator && <div className="card p-5 border-dashed flex flex-col items-center justify-center text-center text-ink-3 min-h-[200px]">
             <Plug className="size-6 mb-2" /><div className="font-semibold text-ink-2">{$t("More integrations")}</div><p className="text-[12.5px] mt-1 max-w-xs">{$t("TikTok Ads, LinkedIn Ads and GA4 can be added as providers in")}{' '}<span className="font-mono">{$t("server/src/integrations/providers")}</span>.</p>
-          </div>
-        </div>
+          </div>}
+        </div>}
+        {!!unavailable.length && <div className="grid gap-4 md:grid-cols-2">{unavailable.map((i) => <UnavailableCard key={i.key} item={i} />)}</div>}
+        </>
       )}
       <ConfigureModal item={configure} onClose={() => setConfigure(null)} onChanged={reload} />
-      <Modal open={!!setup} onClose={() => setSetup(null)} title={$t('Set up {name}', { name: $t(setup?.name ?? '') })} icon={KeyRound} size="lg">
-        {setup && (
+      <Modal open={!!setup} onClose={() => setSetup(null)} title={operator ? $t('Set up {name}', { name: $t(setup?.name ?? '') }) : $t('Connecting {name}', { name: $t(setup?.name ?? '') })} icon={operator ? KeyRound : HelpCircle} size={operator ? 'lg' : 'md'}>
+        {setup && !operator && <ol className="list-decimal ps-5 space-y-2.5 text-[13.5px] text-ink-2">{NEEDS[setup.key].map((s) => <li key={s}>{$t(s)}</li>)}</ol>}
+        {setup && operator && (
           <div className="space-y-4 text-[13.5px]">
             <ol className="list-decimal ps-5 space-y-2 text-ink-2">{SETUP[setup.key].map((s) => <li key={s}>{$t(s)}</li>)}</ol>
             {setup.key === 'GOOGLE_ADS' && <Field label={$t("OAuth redirect URI")}><Input readOnly value={`${apiBase}/integrations/oauth/google/callback`} onFocus={(e) => e.target.select()} /></Field>}

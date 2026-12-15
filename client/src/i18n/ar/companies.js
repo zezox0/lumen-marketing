@@ -139,4 +139,40 @@ export default {
   'Invitation': 'دعوة',
   // Notifications and emails shown in the bell
   'New join request': 'طلب انضمام جديد',
+
+  // Integrations as a company sees them
+  'Connect your ad accounts and their results come in automatically.': 'اربط حساباتك الإعلانية لتصلك نتائجها تلقائيًا.',
+  'Not available yet': 'غير متاح حاليًا',
+  'This integration is not available yet.': 'هذا الربط غير متاح حاليًا.',
+  'Connecting ad accounts is not available yet': 'ربط الحسابات الإعلانية غير متاح حاليًا',
+  'You don’t need to do anything here. Everything else works normally: add your campaigns yourself or import them from an Excel file.': 'ليس عليك فعل أي شيء هنا. كل شيء آخر يعمل بشكل طبيعي: أضف حملاتك بنفسك أو استوردها من ملف Excel.',
+  'Go to campaigns': 'الذهاب إلى الحملات',
+  'How it works': 'كيف يعمل؟',
+  'Connecting {name}': 'ربط {name}',
+  'A Google account that can open your Google Ads account.': 'حساب Google لديه صلاحية فتح حسابك في Google Ads.',
+  'Press “Connect”, sign in to Google and approve access.': 'اضغط «ربط»، ثم سجّل الدخول إلى Google ووافق على الوصول.',
+  'Choose which ad accounts to sync. Your campaigns and their results then appear here.': 'اختر الحسابات الإعلانية المطلوب مزامنتها، لتظهر حملاتك ونتائجها هنا.',
+  'A Facebook account that manages your Page and your ad account.': 'حساب فيسبوك يدير صفحتك وحسابك الإعلاني.',
+  'Press “Connect”, sign in to Facebook and choose your Pages and ad accounts.': 'اضغط «ربط»، ثم سجّل الدخول إلى فيسبوك واختر صفحاتك وحساباتك الإعلانية.',
+  'Choose what to sync. Your campaigns and their results then appear here.': 'اختر ما تريد مزامنته، لتظهر حملاتك ونتائجها هنا.',
+  'Your Instagram account must be a professional account (Business or Creator).': 'يجب أن يكون حسابك على إنستغرام احترافيًا (نشاط تجاري أو منشئ محتوى).',
+  'Link it to your Facebook Page from the Instagram settings.': 'اربطه بصفحتك على فيسبوك من إعدادات إنستغرام.',
+  'Connect “Facebook & Meta Ads” and your Instagram account appears here automatically.': 'اربط «فيسبوك وإعلانات Meta» وسيظهر حسابك على إنستغرام هنا تلقائيًا.',
+  'A WhatsApp Business number that is verified with Meta.': 'رقم واتساب للأعمال موثّق لدى Meta.',
+  'Message templates that Meta has approved.': 'قوالب رسائل وافقت عليها Meta.',
+  'Press “Connect” to verify the number, then send approved templates from here.': 'اضغط «ربط» للتحقق من الرقم، ثم أرسل القوالب المعتمدة من هنا.',
+
+  // AI assistant problems as a company sees them
+  'The AI assistant is not available right now.': 'المساعد الذكي غير متاح الآن.',
+  'Please try again later. Everything else in your workspace works normally.': 'حاول مرة أخرى لاحقًا. كل شيء آخر في مساحة عملك يعمل بشكل طبيعي.',
+  'The AI assistant has reached its limit for today. Please try again tomorrow.': 'وصل المساعد الذكي إلى حدّه اليومي. حاول مرة أخرى غدًا.',
+  'The AI assistant is busy right now. Please try again in a minute.': 'المساعد الذكي مشغول الآن. حاول مرة أخرى بعد دقيقة.',
+
+  // Settings → Data
+  'Your data': 'بياناتك',
+  'Users': 'المستخدمون',
+  'Activity entries': 'سجلات النشاط',
+  'Imports': 'عمليات الاستيراد',
+  'Exports': 'عمليات التصدير',
+  'Budgets': 'الميزانيات',
 };

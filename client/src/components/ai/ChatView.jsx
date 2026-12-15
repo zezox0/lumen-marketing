@@ -82,7 +82,7 @@ export function ChatView({ conversationId, onConversationCreated, onChanged, com
   const taRef = useRef(null);
   const skipLoad = useRef(false);
 
-  useEffect(() => { api.get('/ai/status').then((r) => setStatus(r.data)).catch(() => setStatus({ configured: false, reason: 'Unavailable' })); }, []);
+  useEffect(() => { api.get('/ai/status').then((r) => setStatus(r.data)).catch(() => setStatus({ configured: false })); }, []);
   useEffect(() => {
     if (skipLoad.current) { skipLoad.current = false; return; }
     if (!conversationId) { setMessages([]); return; }
@@ -148,9 +148,10 @@ export function ChatView({ conversationId, onConversationCreated, onChanged, com
       <div className="flex-1 grid place-items-center p-8 text-center">
         <div className="max-w-md">
           <span className="grid place-items-center size-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-500/10"><KeyRound className="size-5" /></span>
-          <h3 className="mt-4 font-bold text-ink">{$t("AI assistant is not configured")}</h3>
-          <p className="mt-1 text-[13px] text-ink-2">{$t(status.reason)}</p>
-          <p className="mt-3 text-[12.5px] text-ink-3">{$t("An administrator must set")}{' '}<code className="font-mono bg-surface-3 px-1 rounded">AI_PROVIDER</code>, <code className="font-mono bg-surface-3 px-1 rounded">AI_API_KEY</code>{' '}{$t("and optionally")}{' '}<code className="font-mono bg-surface-3 px-1 rounded">AI_MODEL</code>{' '}{$t("in the server's")}{' '}<code className="font-mono">.env</code>{$t(", then restart the API. The rest of the platform works normally without it.")}</p>
+          <h3 className="mt-4 font-bold text-ink">{status.reason ? $t("AI assistant is not configured") : $t('The AI assistant is not available right now.')}</h3>
+          {!status.reason && <p className="mt-1 text-[13px] text-ink-2">{$t('Please try again later. Everything else in your workspace works normally.')}</p>}
+          {status.reason && <><p className="mt-1 text-[13px] text-ink-2">{$t(status.reason)}</p>
+          <p className="mt-3 text-[12.5px] text-ink-3">{$t("An administrator must set")}{' '}<code className="font-mono bg-surface-3 px-1 rounded">AI_PROVIDER</code>, <code className="font-mono bg-surface-3 px-1 rounded">AI_API_KEY</code>{' '}{$t("and optionally")}{' '}<code className="font-mono bg-surface-3 px-1 rounded">AI_MODEL</code>{' '}{$t("in the server's")}{' '}<code className="font-mono">.env</code>{$t(", then restart the API. The rest of the platform works normally without it.")}</p></>}
         </div>
       </div>
     );

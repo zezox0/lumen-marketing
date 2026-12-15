@@ -182,7 +182,7 @@ client/
 
 ```bash
 npm run dev:api        # in one terminal, with demo data seeded
-npm test               # 60 API, security and company-isolation tests (server/test)
+npm test               # 62 API, security and company-isolation tests (server/test)
 ```
 They cover authentication and CSRF, public sign-up with admin approval and closing sign-up, role permissions, dashboard calculations, campaign scoping for employees and clients, CRUD + PATCH semantics + budget maths + audit log, client portal isolation, privilege escalation, report and file exports (PDF/XLSX/CSV), import validation and duplicate detection, honest integration/AI status, and scoped global search, the email sign-in code (2FA) and the password-reset code.
 

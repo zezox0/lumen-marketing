@@ -19,11 +19,32 @@ export function aiStatus() {
   return { configured: true, provider: env.AI_PROVIDER, providerLabel: p.label, model: env.AI_MODEL || p.defaultModel };
 }
 
+/**
+ * The same status for a given person. Provider, model and which setting is missing are for the
+ * platform operator only; a company just needs to know whether the assistant works.
+ */
+export function aiStatusFor(user) {
+  const s = aiStatus();
+  return user?.isPlatformAdmin ? s : { configured: s.configured };
+}
+
 export function getProvider() {
   const s = aiStatus();
   if (!s.configured) return null;
   if (!cached) cached = PROVIDERS[env.AI_PROVIDER].create({ apiKey: env.AI_API_KEY, model: env.AI_MODEL });
   return cached;
+}
+
+/**
+ * The error text for a given person. Keys, models and billing are the platform operator's to fix,
+ * so a company sees a plain "try later" message for those and the real text stays in the server log.
+ */
+export function describeAiErrorFor(user, err) {
+  const msg = describeAiError(err);
+  if (!msg || user?.isPlatformAdmin) return msg;
+  if (/daily free quota/.test(msg)) return 'The AI assistant has reached its limit for today. Please try again tomorrow.';
+  if (/busy right now|rate limiting/.test(msg)) return 'The AI assistant is busy right now. Please try again in a minute.';
+  return 'The AI assistant is not available right now.';
 }
 
 export function describeAiError(err) {

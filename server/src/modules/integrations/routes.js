@@ -12,7 +12,7 @@ import { campaignWhere, and } from '../../services/scope.js';
 export const integrationsRouter = Router();
 integrationsRouter.use(requireStaff);
 
-integrationsRouter.get('/', async (_req, res) => res.json({ items: await svc.listIntegrations() }));
+integrationsRouter.get('/', async (req, res) => res.json({ items: await svc.listIntegrations({ technical: req.user.isPlatformAdmin }) }));
 
 // OAuth callback — a top-level browser redirect from the provider (session cookie is sent with SameSite=Lax).
 integrationsRouter.get('/oauth/:slug/callback', requirePermission('manage_integrations'), async (req, res) => {
@@ -64,13 +64,13 @@ integrationsRouter.post('/:slug/sync', async (req, res) => {
 });
 
 // ── WhatsApp ────────────────────────────────────────────────────────────────
-async function requireWhatsAppConnected() {
+async function requireWhatsAppConnected(req) {
   const row = await prisma.integration.findUnique({ where: { companyId_provider: { companyId: req.user.companyId, provider: 'WHATSAPP' } } });
-  if (row?.status !== 'CONNECTED' || whatsapp.missingEnv().length) throw badRequest('WhatsApp is not connected');
+  if (row?.status !== 'CONNECTED' || whatsapp.missingEnv().length || !(await svc.canUseServerWhatsApp())) throw badRequest('WhatsApp is not connected');
 }
 
-integrationsRouter.get('/whatsapp/templates', async (_req, res) => {
-  await requireWhatsAppConnected();
+integrationsRouter.get('/whatsapp/templates', async (req, res) => {
+  await requireWhatsAppConnected(req);
   try { res.json({ items: await whatsapp.templates() }); }
   catch (err) { throw new HttpError(502, `Could not load templates: ${err.message}`); }
 });
@@ -80,7 +80,7 @@ integrationsRouter.get('/whatsapp/messages', async (_req, res) => {
 });
 
 integrationsRouter.post('/whatsapp/send', async (req, res) => {
-  await requireWhatsAppConnected();
+  await requireWhatsAppConnected(req);
   const d = parseBody(z.object({
     to: z.string().trim().regex(/^\+?[1-9]\d{6,14}$/, 'Use international format, e.g. +14155550123'),
     template: z.string().trim().min(1).max(128),

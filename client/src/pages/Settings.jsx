@@ -252,14 +252,15 @@ function SystemTab() {
   const Row = ({ ok, label, detail }) => <div className="flex items-center gap-3 py-2.5 border-b border-line last:border-0">{ok ? <CheckCircle2 className="size-5 text-emerald-500" /> : <XCircle className="size-5 text-amber-500" />}<div className="flex-1"><div className="font-semibold text-[13.5px]">{label}</div><div className="text-[12.5px] text-ink-3">{detail}</div></div></div>;
   return (
     <div className="space-y-4">
-      <Section title={$t("Configuration status")} icon={Server} subtitle={$t("Secrets are never displayed — only whether they are set on the server.")}>
+      {/* The server's own setup: the API only sends it to the platform admin. */}
+      {data.database && <Section title={$t("Configuration status")} icon={Server} subtitle={$t("Secrets are never displayed — only whether they are set on the server.")}>
         <Row ok={data.database.connected} label={$t("Database")} detail={`${data.database.provider} · ${data.database.connected ? 'connected' : 'unreachable'}`} />
         <Row ok={data.ai.configured} label={$t("AI assistant")} detail={data.ai.configured ? `${data.ai.providerLabel} · ${data.ai.model}` : `${data.ai.reason} Set AI_PROVIDER, AI_API_KEY, AI_MODEL.`} />
         {data.integrations.map((i) => <Row key={i.key} ok={i.configured} label={i.name} detail={i.configured ? $t("Credentials present — connect from Integrations") : `Missing: ${i.missing.join(', ')}`} />)}
-      </Section>
+      </Section>}
       {isManager && data.data && (
         <Section title={$t("Data management")} icon={Database} subtitle={$t("Export full datasets for backup or analysis.")}>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5">{Object.entries(data.data).map(([k, v]) => <div key={k} className="rounded-xl bg-surface-2 border border-line p-3"><div className="text-[12px] text-ink-3">{humanize(k)}</div><div className="text-lg font-extrabold">{v}</div></div>)}</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5">{Object.entries(data.data).map(([k, v]) => <div key={k} className="rounded-xl bg-surface-2 border border-line p-3"><div className="text-[12px] text-ink-3">{k === 'activityLogs' ? $t('Activity entries') : humanize(k)}</div><div className="text-lg font-extrabold">{v}</div></div>)}</div>
           <div className="flex flex-wrap gap-2">{['campaigns', 'clients', 'audiences', 'employees', 'tasks', 'budgets', 'expenses'].map((e) => <ExportMenu key={e} url={`/io/export/${e}`} label={humanize(e)} size="sm" />)}</div>
           <div className="mt-6 grid gap-4 lg:grid-cols-2">
             <div><div className="eyebrow mb-2">{$t("Recent imports")}</div>{!jobs.data?.imports.length ? <p className="text-[12.5px] text-ink-3">{$t("None yet.")}</p> : <ul className="text-[12.5px] divide-y divide-line">{jobs.data.imports.slice(0, 8).map((j) => <li key={j.id} className="py-2 flex items-center gap-2"><Badge tone={j.status === 'completed' ? 'emerald' : j.status === 'partial' ? 'amber' : 'rose'}>{j.status}</Badge><span className="flex-1 truncate">{humanize(j.entity)} · {j.fileName}</span><span className="text-ink-3">{j.successRows}/{j.totalRows} · {ago(j.createdAt)}</span></li>)}</ul>}</div>
@@ -273,11 +274,11 @@ function SystemTab() {
 }
 
 export default function Settings({ portal }) {
-  const { isClient } = useAuth();
+  const { isClient, isManager, user } = useAuth();
   const [params, setParams] = useSearchParams();
   const tabs = [
     ['profile', 'Profile', User, ProfileTab], ['security', 'Security', ShieldCheck, SecurityTab], ['appearance', 'Appearance', Palette, AppearanceTab],
-    ...(isClient || portal ? [] : [['notifications', 'Notifications', Bell, NotificationsTab], ['company', 'Company', Building2, CompanyTab], ['system', 'System & data', Server, SystemTab]]),
+    ...(isClient || portal ? [] : [['notifications', 'Notifications', Bell, NotificationsTab], ['company', 'Company', Building2, CompanyTab], ...(isManager ? [['system', user?.isPlatformAdmin ? 'System & data' : 'Your data', Database, SystemTab]] : [])]),
   ];
   const tab = params.get('tab') ?? 'profile';
   const Active = (tabs.find((t) => t[0] === tab) ?? tabs[0])[3];

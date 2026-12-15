@@ -185,6 +185,21 @@ test('signing up with a registered email looks like a normal sign-up but can nev
   assert.equal(taken.status, 400, 'a taken username is reported plainly');
 });
 
+test("a company never sees the server's configuration; the platform admin does", async () => {
+  const paths = ['/integrations', '/settings/system-status', '/ai/status'];
+  const seen = JSON.stringify(await Promise.all(paths.map(async (p) => { const r = await b.req('GET', p); assert.equal(r.status, 200, p); return r.body; })));
+  assert.doesNotMatch(seen, /[A-Z]+_[A-Z_]*(?:ID|SECRET|TOKEN|KEY|PROVIDER|MODEL)\b|missing|\.env|MySQL/, 'no setting names or infrastructure details');
+  const items = (await b.req('GET', '/integrations')).body.items;
+  assert.ok(items.every((i) => i.status !== 'NOT_CONFIGURED' && !('missingEnv' in i)));
+  assert.equal(items.find((i) => i.key === 'WHATSAPP').status, 'UNAVAILABLE', "the server's WhatsApp number is not shared with other companies");
+  const wa = await b.req('POST', '/integrations/whatsapp/connect', {});
+  assert.equal(wa.status, 400);
+  assert.doesNotMatch(wa.body.error, /WHATSAPP_/);
+  assert.equal((await b.req('POST', '/integrations/whatsapp/send', { to: '+201000000000', template: 'x', confirm: true })).status, 400, 'sending is refused cleanly');
+  assert.ok('missingEnv' in (await a.req('GET', '/integrations')).body.items[0], 'the platform admin still gets the details');
+  assert.ok((await a.req('GET', '/settings/system-status')).body.database);
+});
+
 test('platform admin sees every company; nobody else can', async () => {
   const r = await a.req('GET', '/platform/companies');
   assert.equal(r.status, 200);
