@@ -9,7 +9,7 @@ import { securityEvent } from '../../utils/security-log.js';
 import { mailConfigured } from '../../services/mail/mailer.js';
 import { uniqueJoinCode, normalizeJoinCode } from '../../services/company.js';
 import { passwordSchema, hashPassword, finishLogin } from './controller.js';
-import { createChallenge, challengeReply, verifyChallenge, resendCode, MAIL_DOWN } from './twofactor.js';
+import { sendExists, createChallenge, createTakenChallenge, challengeReply, verifyChallenge, resendCode, MAIL_DOWN } from './twofactor.js';
 
 /**
  * Public sign-up. Two kinds of account:
@@ -35,7 +35,6 @@ const schema = z.discriminatedUnion('accountType', [
   z.object({ accountType: z.literal('employee'), companyCode: z.string().trim().min(4, 'Enter the company code').max(20), ...base }),
 ], { message: 'Choose whether you own a company or work for one' });
 
-const taken = (d) => basePrisma.user.findFirst({ where: { OR: [{ email: d.email }, { username: d.username }] }, select: { id: true } });
 
 export async function register(req, res) {
   const d = parseBody(schema, req.body);
@@ -45,9 +44,14 @@ export async function register(req, res) {
 async function registerOwner(req, res, d) {
   // Checked first so the answer doesn't depend on whether the email exists.
   if (!mailConfigured()) throw new HttpError(503, MAIL_DOWN);
-  if (await taken(d)) {
+  const existing = await basePrisma.user.findFirst({ where: { OR: [{ email: d.email }, { username: d.username }] }, select: { id: true, email: true, fullName: true, language: true } });
+  if (existing) {
     securityEvent(req, 'signup_existing_account', { identifier: d.email.replace(/^(.{2}).*(@.*)$/, '$1…$2') });
-    return res.status(202).json({ verify: true, ...challengeReply(crypto.randomUUID(), d.email) });
+    // A taken EMAIL gets the same screen as a real sign-up (emails stay private) and its owner
+    // gets a "you already have an account" message. A taken username is simply reported:
+    // usernames are visible inside the app anyway, and the person needs to pick another.
+    if (existing.email === d.email) return res.status(202).json({ verify: true, ...(await createTakenChallenge(req, existing, d.language)) });
+    throw badRequest('This username is taken', { fields: { username: 'Already taken' } });
   }
   const role = await basePrisma.role.findUnique({ where: { key: 'ADMIN' } });
   const passwordHash = await hashPassword(d.password);
@@ -98,7 +102,13 @@ async function requestToJoin(req, res, d) {
     throw badRequest('No company uses this code. Check it with the company owner.', { fields: { companyCode: 'Code not found' } });
   }
   if (company.settings && !company.settings.allowSignup) throw badRequest('This company is not accepting join requests right now. Ask the owner for an email invitation.', { fields: { companyCode: 'Not accepting requests' } });
-  if (await taken(d)) return res.status(202).json(JOIN_OK(company.name));
+  const existing = await basePrisma.user.findFirst({ where: { OR: [{ email: d.email }, { username: d.username }] }, select: { id: true, email: true, fullName: true, language: true } });
+  if (existing?.email === d.email) {
+    // Same answer as a new request; the email's real owner learns they already have an account.
+    if (mailConfigured()) await sendExists(existing, d.language);
+    return res.status(202).json(JOIN_OK(company.name));
+  }
+  if (existing) throw badRequest('This username is taken', { fields: { username: 'Already taken' } });
 
   const role = await basePrisma.role.findUnique({ where: { key: 'EMPLOYEE' } });
   await tenant.run({ companyId: company.id }, async () => {

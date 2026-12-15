@@ -168,6 +168,23 @@ test('a confirmed sign-up code activates the new company and signs the owner in'
   }
 });
 
+test('signing up with a registered email looks like a normal sign-up but can never pass', async () => {
+  const anon = new Session(`10.27.${Math.floor(Math.random() * 250)}.1`);
+  await anon.req('GET', '/auth/me');
+  const before = await db.company.count();
+  const body = { accountType: 'owner', companyName: 'Copycat Co', fullName: 'Copy Cat', email: B.owner.email, username: `copycat${STAMP}`, password: 'Copycattest123', acceptTerms: true };
+  const r = await anon.req('POST', '/auth/register', body);
+  assert.equal(r.status, 202);
+  assert.equal(r.body.verify, true, 'same screen as a real sign-up');
+  assert.match(r.body.challengeId, /^[0-9a-f-]{36}$/);
+  assert.equal(await db.company.count(), before, 'no company created');
+  assert.equal((await anon.req('POST', '/auth/register/verify', { challengeId: r.body.challengeId, code: '123456' })).status, 400);
+  assert.equal((await anon.req('POST', '/auth/register/resend', { challengeId: r.body.challengeId })).status, 429, 'resend behaves like a real one (cooldown), not "expired"');
+  assert.equal((await db.activityLog.count({ where: { userId: B.owner.id, action: 'login_failed' } })), 0, "guesses don't count against the real owner");
+  const taken = await anon.req('POST', '/auth/register', { ...body, email: `other${STAMP}@rival.example`, username: B.owner.username });
+  assert.equal(taken.status, 400, 'a taken username is reported plainly');
+});
+
 test('platform admin sees every company; nobody else can', async () => {
   const r = await a.req('GET', '/platform/companies');
   assert.equal(r.status, 200);

@@ -368,3 +368,60 @@ export function inviteEmail({ company, inviter, role, link, lang = 'ar' }) {
   const text = [c.title(company), '', c.body(inviter, company, roleText), '', `${c.cta}: ${link}`, '', c.expires, c.ignore].join('\n');
   return { subject: c.subject(company), html, text };
 }
+
+const EXISTS_COPY = {
+  en: {
+    subject: (app) => `You already have a ${app} account`,
+    title: 'You already have an account',
+    body: 'Someone (probably you) tried to create a new company on Lumen with this email address. This email already has an account, so nothing new was created.',
+    signin: 'Sign in', reset: 'Forgot your password?',
+    hint: 'To create a separate company, sign up with a different email address.',
+    ignore: "If it wasn't you, you can ignore this email: your account is unchanged.",
+  },
+  ar: {
+    subject: (app) => `لديك حساب بالفعل في ${app}`,
+    title: 'لديك حساب بالفعل',
+    body: 'حاول شخص ما (غالبًا أنت) إنشاء شركة جديدة على لومين بهذا البريد. هذا البريد مسجّل بالفعل، لذلك لم يُنشأ أي حساب جديد.',
+    signin: 'تسجيل الدخول', reset: 'نسيت كلمة المرور؟',
+    hint: 'لإنشاء شركة منفصلة، سجّل ببريد إلكتروني مختلف.',
+    ignore: 'إذا لم تكن أنت، تجاهل هذه الرسالة: حسابك لم يتغير.',
+  },
+};
+
+/** Sent instead of a sign-up code when the email already has an account (the screen can't say so). */
+export function accountExistsEmail({ name, loginLink, resetLink, lang = 'ar' }) {
+  const c = EXISTS_COPY[lang] ?? EXISTS_COPY.en;
+  const rtl = lang === 'ar';
+  const dir = rtl ? 'rtl' : 'ltr';
+  const align = rtl ? 'right' : 'left';
+  const F = "'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const first = esc(String(name ?? '').split(' ')[0] || name);
+  const html = `<!DOCTYPE html>
+<html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(c.title)}</title></head>
+<body style="margin:0;padding:0;background:#f4f5fa">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fa;padding:32px 12px"><tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e6e7f0" dir="${dir}">
+    <tr><td style="background:#14152b;background-image:linear-gradient(135deg,#1b1c3a 0%,#2b2a6b 60%,#1d4e57 100%);padding:28px 32px;text-align:${align}">
+      <table role="presentation" cellpadding="0" cellspacing="0" dir="${dir}"><tr>
+        <td style="width:40px;height:40px"><img src="cid:lumen-logo" width="40" height="40" alt="Lumen" style="display:block;width:40px;height:40px;border:0;border-radius:11px"></td>
+        <td style="padding-${rtl ? 'right' : 'left'}:12px;color:#ffffff;font:800 18px ${F}">Lumen</td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="padding:30px 32px 8px;text-align:${align};font-family:${F};color:${INK}">
+      <h1 style="margin:0 0 14px;font-size:22px;font-weight:800">${esc(c.title)}</h1>
+      ${first ? `<p style="margin:0 0 8px;font-size:15px">${rtl ? 'مرحبًا' : 'Hi'} ${first}${rtl ? '،' : ','}</p>` : ''}
+      <p style="margin:0 0 10px;font-size:15px;line-height:1.7;color:#3b3e55">${esc(c.body)}</p>
+      <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:${MUTED}">${esc(c.hint)}</p>
+    </td></tr>
+    <tr><td align="center" style="padding:0 32px 8px">
+      <a href="${esc(loginLink)}" style="display:inline-block;padding:12px 24px;border-radius:12px;background:#5b5bd6;color:#ffffff;text-decoration:none;font:700 14px ${F}">${esc(c.signin)}</a>
+      &nbsp;
+      <a href="${esc(resetLink)}" style="display:inline-block;padding:12px 18px;border-radius:12px;color:#5b5bd6;text-decoration:none;font:700 14px ${F}">${esc(c.reset)}</a>
+    </td></tr>
+    <tr><td style="padding:16px 32px 26px;text-align:center;font-family:${F};font-size:13px;line-height:1.6;color:${MUTED}">${esc(c.ignore)}</td></tr>
+  </table>
+</td></tr></table>
+</body></html>`;
+  const text = [c.title, '', c.body, c.hint, '', `${c.signin}: ${loginLink}`, `${c.reset}: ${resetLink}`, '', c.ignore].join('\n');
+  return { subject: c.subject('Lumen'), html, text };
+}

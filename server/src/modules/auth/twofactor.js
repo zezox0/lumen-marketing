@@ -8,8 +8,9 @@ import { safeEqual } from '../../utils/crypto.js';
 import { securityEvent } from '../../utils/security-log.js';
 import { logActivity } from '../../utils/activity.js';
 import { mailConfigured, sendMail } from '../../services/mail/mailer.js';
-import { otpEmail } from '../../services/mail/templates.js';
+import { otpEmail, accountExistsEmail } from '../../services/mail/templates.js';
 import { finishLogin, recentFailures, LOCKOUT } from './controller.js';
+import { RESERVED_MAIL } from '../../services/weekly.js';
 
 /**
  * Emailed 6-digit codes that stand between a correct password and a session. Two purposes:
@@ -84,7 +85,27 @@ export async function createChallenge(req, user, purpose = 'login') {
   return challengeReply(id, user.email);
 }
 
-/** Same shape as a real challenge; used when we must not reveal that an email is taken. */
+/**
+ * Sign-up with an email that already has an account. The screen must look exactly like a real
+ * sign-up (or anyone could test which emails are registered), so this creates a challenge no code
+ * can ever pass and emails the real owner "you already have an account" instead of a code.
+ * Resend behaves the same way. Wrong codes here never count toward the owner's lockout.
+ */
+export async function createTakenChallenge(req, user, lang) {
+  const id = crypto.randomUUID();
+  await basePrisma.loginChallenge.create({ data: { id, purpose: 'signup_taken', userId: user.id, codeHash: crypto.randomBytes(32).toString('hex'), expiresAt: new Date(Date.now() + TWO_FACTOR.ttlMs), ip: req.ip?.slice(0, 64) } });
+  await sendExists(user, lang);
+  return challengeReply(id, user.email);
+}
+
+export async function sendExists(user, lang) {
+  if (RESERVED_MAIL.test(user.email)) return; // demo addresses can't receive mail
+  const mail = accountExistsEmail({ name: user.fullName, loginLink: `${env.CLIENT_URL}/login`, resetLink: `${env.CLIENT_URL}/forgot-password`, lang: lang ?? user.language });
+  // Failures are only logged: the person on the screen must not be able to tell this case apart.
+  await sendMail({ to: user.email, ...mail }).catch((err) => console.error(`[signup] "account exists" email to user #${user.id} failed: ${err.code ?? ''} ${err.message}`));
+}
+
+/** Same shape as a real challenge. */
 export const challengeReply = (id, email) => ({ challengeId: id, email: maskEmail(email), expiresIn: TWO_FACTOR.ttlMs / 1000, resendAfter: TWO_FACTOR.resendMs / 1000 });
 
 /** Called by login() after the password checks out for an account with two-step verification on. */
@@ -97,7 +118,8 @@ const zVerify = z.object({ challengeId: zChallenge, code: z.string().trim().rege
 
 async function openChallenge(challengeId, purpose) {
   const ch = await basePrisma.loginChallenge.findUnique({ where: { id: challengeId }, include: { user: true } });
-  if (!ch || ch.purpose !== purpose || ch.consumedAt || ch.expiresAt < new Date()) return null;
+  const purposeOk = ch?.purpose === purpose || (purpose === 'signup' && ch?.purpose === 'signup_taken');
+  if (!ch || !purposeOk || ch.consumedAt || ch.expiresAt < new Date()) return null;
   // A sign-in challenge needs an active account; a sign-up challenge is what activates it.
   if (purpose === 'login' && !ch.user.isActive) return null;
   return ch;
@@ -110,6 +132,12 @@ export async function verifyChallenge(req, body, purpose) {
   const valid = safeEqual(hashCode(challengeId, code), ch?.codeHash ?? '0'.repeat(64));
   if (!ch) {
     securityEvent(req, 'otp_rejected', { reason: `no active ${purpose} challenge` });
+    throw badRequest(BAD_CODE);
+  }
+  if (ch.purpose === 'signup_taken') {
+    // No code passes, and a stranger's guesses must not lock the real owner out.
+    const n = await basePrisma.loginChallenge.updateMany({ where: { id: ch.id, attempts: { lt: TWO_FACTOR.maxAttempts } }, data: { attempts: { increment: 1 } } });
+    if (!n.count || ch.attempts + 1 >= TWO_FACTOR.maxAttempts) await basePrisma.loginChallenge.update({ where: { id: ch.id }, data: { consumedAt: new Date() } });
     throw badRequest(BAD_CODE);
   }
   if ((await recentFailures(ch.userId)) >= LOCKOUT.attempts) {
@@ -147,6 +175,11 @@ export async function resendCode(req, res, purpose) {
   const wait = ch.lastSentAt.getTime() + TWO_FACTOR.resendMs - Date.now();
   if (wait > 0) throw new HttpError(429, 'Wait a minute before asking for a new code.');
   if (ch.sends >= TWO_FACTOR.maxSends) throw badRequest(purpose === 'signup' ? 'No more codes for this sign-up. Please start again.' : 'No more codes for this sign-in. Enter your password again.');
+  if (ch.purpose === 'signup_taken') {
+    await basePrisma.loginChallenge.update({ where: { id: ch.id }, data: { attempts: 0, sends: { increment: 1 }, lastSentAt: new Date(), expiresAt: new Date(Date.now() + TWO_FACTOR.ttlMs) } });
+    await sendExists(ch.user);
+    return res.json({ ok: true, expiresIn: TWO_FACTOR.ttlMs / 1000, resendAfter: TWO_FACTOR.resendMs / 1000 });
+  }
   const code = newCode();
   await basePrisma.loginChallenge.update({
     where: { id: ch.id },
