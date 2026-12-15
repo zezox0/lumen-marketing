@@ -15,6 +15,13 @@ function Read-Visible([string]$prompt, [string]$default = '') {
   return $v
 }
 
+# An ID saved earlier is offered as the default: press Enter to keep it. Never used for secrets.
+function Get-Saved([string]$name) {
+  $line = Get-Content -LiteralPath $envPath | Where-Object { $_ -match "^$name=" } | Select-Object -First 1
+  if ($line) { return ($line -split '=', 2)[1].Trim() }
+  return ''
+}
+
 Write-Host 'Which platform do you want to set up?' -ForegroundColor Cyan
 Write-Host '  1) Google Ads'
 Write-Host '  2) Facebook + Instagram + Meta Ads (one Meta app)'
@@ -35,9 +42,9 @@ switch ($choice) {
     $note = 'In Google Cloud, the OAuth client must list this redirect URI: http://localhost:4000/api/integrations/oauth/google/callback'
   }
   '2' {
-    $values.META_APP_ID = Read-Visible 'Meta App ID (digits)'
+    $values.META_APP_ID = Read-Visible 'Meta App ID (digits)' (Get-Saved 'META_APP_ID')
     $values.META_APP_SECRET = Read-Hidden 'Meta App Secret'
-    $values.META_LOGIN_CONFIG_ID = ((Read-Visible 'Facebook Login for Business Configuration ID (digits; press Enter if your app uses classic Facebook Login)') -replace '[^0-9]', '')
+    $values.META_LOGIN_CONFIG_ID = ((Read-Visible 'Facebook Login for Business Configuration ID (digits; press Enter if your app uses classic Facebook Login)' (Get-Saved 'META_LOGIN_CONFIG_ID')) -replace '[^0-9]', '')
     $note = 'In the Meta app, Facebook Login > Settings > Valid OAuth Redirect URIs must include: http://localhost:4000/api/integrations/oauth/meta/callback'
   }
 }
