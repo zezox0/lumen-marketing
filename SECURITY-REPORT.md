@@ -44,11 +44,11 @@ The work below closes the gaps that were found.
 
 ## 3. Action needed from you
 
-1. **Lock down the database** (two minutes). Run this from PowerShell and enter the root password from `%USERPROFILE%\lumen-database\root-password.txt` (the Claude app stores its files in this folder; it is not under `%LOCALAPPDATA%\mysql84`) when asked:
+1. **Lock down the database** (two minutes). Run this from PowerShell and enter the root password from `%USERPROFILE%\lumen-database\root-password.txt` when asked:
    ```
    Get-Content server\security\lockdown-db.sql | & "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -uroot -p -h127.0.0.1
    ```
-   I couldn't run this for you: the permission system blocked me from reading the root password, which is correct behavior. Afterwards, restart the API and run `npm test` in `server/` to confirm everything still works.
+   It needs the root password, so it has to be run by hand. Afterwards, restart the API and run `npm test` in `server/` to confirm everything still works.
 2. **Before going to production:**
    - Remove `SEED_ADMIN_PASSWORD` and `SEED_DEMO_PASSWORD` from the production environment (the server warns on startup until you do).
    - Use `https://` URLs (the server refuses to start otherwise).
