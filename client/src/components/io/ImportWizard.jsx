@@ -84,7 +84,7 @@ export function ImportWizard({ entity, label, open, onClose, onImported }) {
       <ol className="flex items-center gap-2 mb-5">
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-center gap-2 flex-1 last:flex-none">
-            <span className={clsx('grid place-items-center size-6 rounded-full text-[11px] font-bold shrink-0', i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand text-white' : 'bg-surface-3 text-ink-3')}>{i < step ? '✓' : i + 1}</span>
+            <span className={clsx('grid place-items-center size-6 rounded-full text-[11px] font-bold shrink-0', i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand text-on-brand' : 'bg-surface-3 text-ink-3')}>{i < step ? '✓' : i + 1}</span>
             <span className={clsx('text-[12.5px] font-semibold hidden sm:inline', i === step ? 'text-ink' : 'text-ink-3')}>{$t(s)}</span>
             {i < STEPS.length - 1 && <span className="flex-1 h-px bg-line" />}
           </li>

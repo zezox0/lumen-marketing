@@ -46,7 +46,7 @@ export default function Clients() {
                 {data.items.map((c) => (
                   <Link key={c.id} to={`/clients/${c.id}`} className="card p-4 hover:shadow-pop hover:-translate-y-0.5 transition-all">
                     <div className="flex items-center gap-3">
-                      <span className="grid place-items-center size-11 rounded-xl bg-gradient-to-br from-indigo-500/90 to-teal-500/90 text-white font-extrabold">{initials(c.name)}</span>
+                      <span className="grid place-items-center size-11 rounded-xl bg-brand-soft text-brand-ink font-extrabold">{initials(c.name)}</span>
                       <div className="min-w-0 flex-1"><div className="font-bold truncate">{c.name}</div><div className="text-[12px] text-ink-3 truncate">{c.companyName ?? c.industry ?? '—'}</div></div>
                       <Badge value={c.status} />
                     </div>

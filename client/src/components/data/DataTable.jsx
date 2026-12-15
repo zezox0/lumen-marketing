@@ -21,7 +21,7 @@ export function DataTable({ columns, rows, loading, sort, onSort, onRowClick, em
             {columns.map((c) => {
               const active = sort?.sortBy === c.key;
               return (
-                <th key={c.key} scope="col" className={clsx('px-4 h-10 text-start text-[11.5px] font-bold uppercase tracking-wider text-ink-3 whitespace-nowrap bg-surface-2', c.align === 'right' && 'text-end', hide[c.hide], c.headerClassName)}>
+                <th key={c.key} scope="col" className={clsx('px-4 h-10 text-start text-[12.5px] font-medium text-ink-3 whitespace-nowrap', c.align === 'right' && 'text-end', hide[c.hide], c.headerClassName)}>
                   {c.sortable && onSort ? (
                     <button className={clsx('inline-flex items-center gap-1 hover:text-ink', active && 'text-ink')} onClick={() => onSort(c.key, active && sort.sortDir === 'desc' ? 'asc' : 'desc')}>
                       {tx(c.header)}
@@ -62,7 +62,7 @@ export function Pagination({ page, totalPages, total, pageSize, onChange }) {
       <div className="flex items-center gap-1">
         <button className={clsx(btn, 'hover:bg-surface-3 disabled:opacity-40')} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={$t("Previous page")}><ChevronLeft className="size-4" /></button>
         {pages.map((p) => (
-          <button key={p} className={clsx(btn, p === page ? 'bg-brand text-white' : 'hover:bg-surface-3 text-ink-2')} onClick={() => onChange(p)} aria-current={p === page ? 'page' : undefined}>{p}</button>
+          <button key={p} className={clsx(btn, p === page ? 'bg-brand-soft text-brand-ink' : 'hover:bg-surface-3 text-ink-2')} onClick={() => onChange(p)} aria-current={p === page ? 'page' : undefined}>{p}</button>
         ))}
         <button className={clsx(btn, 'hover:bg-surface-3 disabled:opacity-40')} disabled={page >= totalPages} onClick={() => onChange(page + 1)} aria-label={$t("Next page")}><ChevronRight className="size-4" /></button>
       </div>
@@ -73,8 +73,8 @@ export function Pagination({ page, totalPages, total, pageSize, onChange }) {
 /** Horizontal filter row that wraps nicely on mobile. */
 export function FilterBar({ children, right }) {
   return (
-    <div className="flex flex-col lg:flex-row lg:items-center gap-3 p-4 border-b border-line">
-      <div className="flex flex-1 flex-wrap items-center gap-2 [&>*]:min-w-[150px]">{children}</div>
+    <div className="flex flex-col lg:flex-row lg:items-center gap-3 px-4 py-3 border-b border-line">
+      <div className="grid grid-cols-2 sm:flex sm:flex-1 sm:flex-wrap items-center gap-2 sm:[&>*]:min-w-[128px] [&>:first-child]:col-span-2">{children}</div>
       {right && <div className="flex items-center gap-2">{right}</div>}
     </div>
   );

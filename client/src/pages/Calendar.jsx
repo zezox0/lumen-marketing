@@ -104,7 +104,7 @@ export default function CalendarPage() {
                 return (
                   <div key={d.toString()} className={clsx('border-b border-e border-line p-1.5 group', view === 'week' ? 'min-h-[420px]' : 'min-h-[118px]', other && 'bg-surface-2/60')} onDoubleClick={() => !isClient && setEventModal({ date: d.toDate() })}>
                     <div className="flex items-center justify-between mb-1">
-                      <button onClick={() => { setCursor(d); setView('day'); }} className={clsx('grid place-items-center size-7 rounded-full text-[12.5px] font-semibold', today ? 'bg-brand text-white' : other ? 'text-ink-3' : 'text-ink-2 hover:bg-surface-3')}>{d.date()}</button>
+                      <button onClick={() => { setCursor(d); setView('day'); }} className={clsx('grid place-items-center size-7 rounded-full text-[12.5px] font-semibold', today ? 'bg-brand text-on-brand' : other ? 'text-ink-3' : 'text-ink-2 hover:bg-surface-3')}>{d.date()}</button>
                       {!isClient && <button onClick={() => setEventModal({ date: d.toDate() })} className="opacity-0 group-hover:opacity-100 text-ink-3 hover:text-brand" aria-label={$t('Add event on {date}', { date: d.format('MMM D') })}><Plus className="size-4" /></button>}
                     </div>
                     <div className="space-y-1">

@@ -1,7 +1,9 @@
-import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Megaphone, Users2, Building2, PenTool, CalendarDays, UserCog, ListChecks, Wallet, FileBarChart, LineChart, Sparkles, Plug, History, Settings, ChevronsLeft, X, Globe2 } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { LayoutDashboard, Megaphone, Users2, Building2, PenTool, CalendarDays, UserCog, ListChecks, Wallet, FileBarChart, LineChart, MessageSquareText, Plug, History, Settings, ChevronsLeft, X, Globe2 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../../context/AuthContext';
+import { useSlider } from '../../hooks/useSlider';
+import { preloadPage } from '../../lib/pages';
 import { t as $t } from '../../i18n';
 
 
@@ -30,9 +32,9 @@ export const NAV = [
     items: [
       { to: '/reports', label: 'Reports', icon: FileBarChart, perm: 'view_reports' },
       { to: '/analytics', label: 'Performance', icon: LineChart, perm: 'view_reports' },
+      { to: '/assistant', label: 'Assistant', icon: MessageSquareText, perm: 'use_ai_assistant' },
     ],
   },
-  { section: 'AI', items: [{ to: '/assistant', label: 'AI Assistant', icon: Sparkles, perm: 'use_ai_assistant', badge: 'AI' }] },
   {
     section: 'System',
     items: [
@@ -45,74 +47,76 @@ export const NAV = [
   { section: 'Platform', items: [{ to: '/platform', label: 'Platform admin', icon: Globe2, platformOnly: true }] },
 ];
 
-export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
-  const { can, company, user } = useAuth();
-  const content = (mobile) => (
-    <div className="flex flex-col h-full">
-      <div className={clsx('flex items-center h-16 px-4 gap-3', collapsed && !mobile && 'justify-center px-0')}>
-        {company?.logo ? <img src={company.logo} alt="" className="size-8 rounded-lg object-cover" /> : <img src="/favicon.svg" alt="" className="size-8" />}
-        {(!collapsed || mobile) && (
-          <div className="min-w-0">
-            <div className="text-white font-extrabold tracking-tight leading-none truncate">{$t(company?.name ?? 'Lumen')}</div>
-            <div className="text-[11px] text-sidebar-text mt-1">{$t("Marketing OS")}</div>
+function NavList({ mobile, collapsed, onNavigate }) {
+  const { can, user } = useAuth();
+  const { pathname } = useLocation();
+  const slider = useSlider([pathname, collapsed, user?.id], 'y');
+  const small = collapsed && !mobile;
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.perm || can(i.perm)) && (!i.platformOnly || user?.isPlatformAdmin)) })).filter((g) => g.items.length);
+  return (
+    <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label={$t("Main")}>
+      <div ref={slider.ref} className="relative">
+        <span aria-hidden="true" className="slider absolute inset-x-0 top-0 rounded-lg bg-brand-soft" style={slider.style} />
+        {groups.map((g, gi) => (
+          <div key={g.section} role="group" aria-label={$t(g.section)} className={clsx(gi > 0 && 'mt-3 pt-3 border-t border-line')}>
+            {g.items.map((i) => {
+              const active = i.end ? pathname === i.to : pathname === i.to || pathname.startsWith(`${i.to}/`);
+              return (
+                <NavLink
+                  key={i.to}
+                  to={i.to}
+                  end={i.end}
+                  data-active={active}
+                  onClick={onNavigate}
+                  onPointerEnter={() => preloadPage(i.to)}
+                  onFocus={() => preloadPage(i.to)}
+                  title={small ? $t(i.label) : undefined}
+                  className={clsx(
+                    'relative flex items-center gap-3 h-9 rounded-lg text-[13.5px] transition-colors duration-150',
+                    small ? 'justify-center' : 'px-3',
+                    active ? 'text-brand-ink font-semibold' : 'text-ink-2 hover:text-ink hover:bg-surface-3/60',
+                  )}
+                >
+                  <i.icon className="size-[17px] shrink-0" strokeWidth={1.75} />
+                  {!small && <span className="truncate">{$t(i.label)}</span>}
+                </NavLink>
+              );
+            })}
           </div>
-        )}
-        {mobile && <button onClick={onCloseMobile} className="ms-auto text-sidebar-text hover:text-white" aria-label={$t("Close menu")}><X className="size-5" /></button>}
+        ))}
       </div>
-      <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-5 mt-2" aria-label={$t("Main")}>
-        {NAV.map((g) => {
-          const items = g.items.filter((i) => (!i.perm || can(i.perm)) && (!i.platformOnly || user?.isPlatformAdmin));
-          if (!items.length) return null;
-          return (
-            <div key={g.section}>
-              {(!collapsed || mobile) ? <div className="px-3 mb-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-sidebar-text/60">{$t(g.section)}</div> : <div className="mx-3 mb-2 h-px bg-white/5" />}
-              <div className="space-y-0.5">
-                {items.map((i) => (
-                  <NavLink
-                    key={i.to}
-                    to={i.to}
-                    end={i.end}
-                    onClick={mobile ? onCloseMobile : undefined}
-                    title={collapsed && !mobile ? $t(i.label) : undefined}
-                    className={({ isActive }) => clsx(
-                      'group relative flex items-center gap-3 h-9 rounded-xl text-[13.5px] font-medium transition-all',
-                      collapsed && !mobile ? 'justify-center px-0' : 'px-3',
-                      isActive ? 'bg-white/[0.08] text-white' : 'text-sidebar-text hover:text-white hover:bg-white/[0.04]',
-                    )}
-                  >
-                    {({ isActive }) => (
-                      <>
-                        {isActive && <span className="absolute start-0 top-2 bottom-2 w-[3px] rounded-full bg-gradient-to-b from-indigo-400 to-teal-400" />}
-                        <i.icon className={clsx('size-[18px] shrink-0', isActive ? 'text-indigo-300' : 'text-sidebar-text group-hover:text-white')} />
-                        {(!collapsed || mobile) && <span className="truncate">{$t(i.label)}</span>}
-                        {(!collapsed || mobile) && i.badge && <span className="ms-auto text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-gradient-to-r from-indigo-500 to-teal-500 text-white">{i.badge}</span>}
-                      </>
-                    )}
-                  </NavLink>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </nav>
-      {!mobile && (
-        <button onClick={onToggle} className={clsx('m-3 flex items-center gap-2 h-9 rounded-xl text-[12.5px] text-sidebar-text hover:text-white hover:bg-white/[0.04] transition-colors', collapsed ? 'justify-center' : 'px-3')} aria-label={collapsed ? $t("Expand sidebar") : $t("Collapse sidebar")}>
-          <ChevronsLeft className={clsx('size-4 transition-transform', collapsed && 'rotate-180')} />
-          {!collapsed && $t("Collapse")}
-        </button>
-      )}
-    </div>
+    </nav>
   );
+}
+
+export function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
+  const { company } = useAuth();
+  const content = (mobile) => {
+    const small = collapsed && !mobile;
+    return (
+      <div className="flex flex-col h-full">
+        <div className={clsx('flex items-center h-16 px-5 gap-3', small && 'justify-center px-0')}>
+          <img src={company?.logo ?? '/favicon.svg'} alt="" className="size-7 rounded-md object-cover" />
+          {!small && <div className="min-w-0 font-semibold text-[15px] text-ink truncate">{$t(company?.name ?? 'Lumen')}</div>}
+          {mobile && <button onClick={onCloseMobile} className="ms-auto text-ink-3 hover:text-ink" aria-label={$t("Close menu")}><X className="size-5" /></button>}
+        </div>
+        <NavList mobile={mobile} collapsed={collapsed} onNavigate={mobile ? onCloseMobile : undefined} />
+        {!mobile && (
+          <button onClick={onToggle} className={clsx('m-3 flex items-center gap-2 h-9 rounded-lg text-[12.5px] text-ink-3 hover:text-ink transition-colors', collapsed ? 'justify-center' : 'px-3')} aria-label={collapsed ? $t("Expand sidebar") : $t("Collapse sidebar")}>
+            <ChevronsLeft className={clsx('size-4 transition-transform', collapsed && 'rotate-180')} />
+            {!collapsed && $t("Collapse")}
+          </button>
+        )}
+      </div>
+    );
+  };
   return (
     <>
-      <aside className={clsx('hidden lg:block fixed inset-y-0 start-0 z-30 bg-sidebar border-e border-white/5 transition-[width] duration-200', collapsed ? 'w-[72px]' : 'w-[248px]')}>
-        <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top_left,rgba(99,102,241,0.14),transparent_55%)]" />
-        <div className="relative h-full">{content(false)}</div>
-      </aside>
+      <aside className={clsx('hidden lg:block fixed inset-y-0 start-0 z-30 bg-surface border-e border-line transition-[width] duration-200', collapsed ? 'w-[72px]' : 'w-[232px]')}>{content(false)}</aside>
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-[70]">
-          <div className="absolute inset-0 bg-black/50 animate-fade" onClick={onCloseMobile} />
-          <aside className="absolute inset-y-0 start-0 w-[272px] bg-sidebar animate-slide">{content(true)}</aside>
+          <div className="absolute inset-0 bg-black/40 animate-fade" onClick={onCloseMobile} />
+          <aside className="absolute inset-y-0 start-0 w-[272px] bg-surface animate-slide">{content(true)}</aside>
         </div>
       )}
     </>

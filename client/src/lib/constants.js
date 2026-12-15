@@ -30,6 +30,6 @@ export const TONE = {
 };
 
 /** Chart palette (works in both themes). */
-export const CHART = ['#6366f1', '#14b8a6', '#f59e0b', '#ec4899', '#0ea5e9', '#8b5cf6', '#22c55e', '#f43f5e'];
-export const STATUS_COLOR = { DRAFT: '#94a3b8', PLANNED: '#0ea5e9', ACTIVE: '#10b981', PAUSED: '#f59e0b', COMPLETED: '#6366f1', CANCELLED: '#f43f5e' };
+export const CHART = ['#008a7c', '#c9861a', '#4a72c4', '#b8503a', '#8f5fb0', '#6f8f1c'];
+export const STATUS_COLOR = { DRAFT: '#a3aea9', PLANNED: '#4a72c4', ACTIVE: '#3c8a5c', PAUSED: '#c9861a', COMPLETED: '#1f6663', CANCELLED: '#b8503a' };
 export const SOURCE_LABEL = { MANUAL: 'Manual entry', IMPORTED: 'Imported file', GOOGLE_ADS: 'Google Ads (verified)', META_ADS: 'Meta Ads (verified)', META_ORGANIC: 'Meta organic (verified)' };

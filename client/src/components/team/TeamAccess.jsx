@@ -90,8 +90,7 @@ export function TeamAccessPanel({ refreshKey, onChanged }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr] mb-4">
-      <div className="card p-5 relative overflow-hidden">
-        <div className="absolute -top-16 -end-16 size-48 rounded-full bg-brand/10 blur-2xl pointer-events-none" />
+      <div className="card p-5">
         <div className="relative flex items-start justify-between gap-3">
           <div>
             <div className="eyebrow flex items-center gap-1.5"><KeyRound className="size-3.5" />{$t('Company code')}</div>

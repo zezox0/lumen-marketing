@@ -8,13 +8,12 @@ import { tx } from '../../i18n';
 
 
 /*
- * Categorical palette — fixed order, validated with the dataviz validator:
- * light passes all checks (contrast relief via legends + tooltips + table views);
- * dark is the same hues stepped into the dark lightness band.
+ * Series colours in a fixed order, checked for contrast and for colour-blind readers on both
+ * surfaces. Dark uses the same hues, one step lighter.
  */
 const PALETTE = {
-  light: ['#6366f1', '#14b8a6', '#f59e0b', '#ec4899', '#0ea5e9', '#8b5cf6'],
-  dark: ['#6366f1', '#0d9488', '#d97706', '#ec4899', '#0284c7', '#8b5cf6'],
+  light: ['#008a7c', '#c9861a', '#4a72c4', '#b8503a', '#8f5fb0', '#6f8f1c'],
+  dark: ['#1a9e94', '#c08420', '#5b86d6', '#c9654c', '#9d72c4', '#80982f'],
 };
 
 export function useChartTheme() {
@@ -22,13 +21,14 @@ export function useChartTheme() {
   const dark = resolved === 'dark';
   return {
     palette: PALETTE[dark ? 'dark' : 'light'],
-    grid: dark ? '#22284a' : '#eceef4',
-    axis: dark ? '#6d7396' : '#8a90a6',
-    surface: dark ? '#111528' : '#ffffff',
+    grid: dark ? '#2b3331' : '#eceeed',
+    axis: dark ? '#8b9792' : '#64716b',
+    surface: dark ? '#1b201f' : '#ffffff',
   };
 }
 
-const fmt = (format) => (v) => (format === 'money' ? money(v, { compact: true }) : format === 'pct' ? `${v}%` : number(v, { compact: true }));
+// Axis numbers carry no currency sign; the tooltip and the card title say it.
+const fmt = (format) => (v) => (format === 'pct' ? `${v}%` : number(v, { compact: true }));
 
 function ChartTooltip({ active, payload, label, format, labelFormatter }) {
   if (!active || !payload?.length) return null;
@@ -73,20 +73,20 @@ export function TrendChart({ data, xKey, series, height = 260, format, xFormatte
           <defs>
             {series.map((s, i) => (
               <linearGradient key={s.key} id={`g-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={t.palette[i]} stopOpacity={0.22} />
-                <stop offset="100%" stopColor={t.palette[i]} stopOpacity={0} />
+                <stop offset="0%" stopColor={t.palette[i]} stopOpacity={0.12} />
+                <stop offset="100%" stopColor={t.palette[i]} stopOpacity={0.02} />
               </linearGradient>
             ))}
           </defs>
           <CartesianGrid stroke={t.grid} vertical={false} />
           <XAxis dataKey={xKey} {...axisProps(t)} tickFormatter={xFormatter} minTickGap={16} />
-          <YAxis {...axisProps(t)} tickFormatter={fmt(format)} width={52} />
+          <YAxis {...axisProps(t)} tickFormatter={fmt(format)} allowDecimals={false} width={60} />
           <Tooltip content={<ChartTooltip format={format} labelFormatter={xFormatter} />} cursor={{ stroke: t.axis, strokeDasharray: '3 3' }} />
           {series.map((s, i) =>
             area ? (
-              <Area key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={t.palette[i]} strokeWidth={2} fill={`url(#g-${s.key})`} dot={false} activeDot={{ r: 4.5, stroke: t.surface, strokeWidth: 2 }} />
+              <Area key={s.key} animationDuration={450} type="monotone" dataKey={s.key} name={s.label} stroke={t.palette[i]} strokeWidth={2} fill={`url(#g-${s.key})`} dot={false} activeDot={{ r: 4.5, stroke: t.surface, strokeWidth: 2 }} />
             ) : (
-              <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={t.palette[i]} strokeWidth={2} dot={false} activeDot={{ r: 4.5, stroke: t.surface, strokeWidth: 2 }} />
+              <Line key={s.key} animationDuration={450} type="monotone" dataKey={s.key} name={s.label} stroke={t.palette[i]} strokeWidth={2} dot={false} activeDot={{ r: 4.5, stroke: t.surface, strokeWidth: 2 }} />
             ),
           )}
         </C>
@@ -108,18 +108,18 @@ export function BarsChart({ data, xKey, series, height = 260, format, layout = '
           <CartesianGrid stroke={t.grid} vertical={vertical} horizontal={!vertical} />
           {vertical ? (
             <>
-              <XAxis type="number" {...axisProps(t)} tickFormatter={fmt(format)} />
+              <XAxis type="number" {...axisProps(t)} tickFormatter={fmt(format)} allowDecimals={false} />
               <YAxis type="category" dataKey={xKey} {...axisProps(t)} width={120} tickFormatter={(v) => (String(v).length > 18 ? `${String(v).slice(0, 17)}…` : v)} />
             </>
           ) : (
             <>
-              <XAxis dataKey={xKey} {...axisProps(t)} tickFormatter={xFormatter ?? ((v) => (String(v).length > 12 ? `${String(v).slice(0, 11)}…` : v))} interval={0} />
-              <YAxis {...axisProps(t)} tickFormatter={fmt(format)} width={52} />
+              <XAxis dataKey={xKey} {...axisProps(t)} tickFormatter={xFormatter ?? ((v) => (String(v).length > 12 ? `${String(v).slice(0, 11)}…` : v))} interval={xFormatter ? 'preserveStartEnd' : 0} minTickGap={12} />
+              <YAxis {...axisProps(t)} tickFormatter={fmt(format)} allowDecimals={false} width={60} />
             </>
           )}
           <Tooltip content={<ChartTooltip format={format} labelFormatter={xFormatter} />} cursor={{ fill: t.grid, opacity: 0.5 }} />
           {series.map((s, i) => (
-            <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color ?? t.palette[i]} radius={vertical ? [0, 4, 4, 0] : [4, 4, 0, 0]} maxBarSize={28} />
+            <Bar key={s.key} animationDuration={450} dataKey={s.key} name={s.label} fill={s.color ?? t.palette[i]} radius={vertical ? [0, 4, 4, 0] : [4, 4, 0, 0]} maxBarSize={28} />
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -142,7 +142,7 @@ export function DonutChart({ data, height = 220, centerLabel, centerValue, color
       <div className="relative shrink-0" style={{ width: height, height }}>
         <ResponsiveContainer>
           <PieChart>
-            <Pie data={rows} dataKey="value" nameKey="name" innerRadius="68%" outerRadius="100%" paddingAngle={2} stroke={t.surface} strokeWidth={2} cornerRadius={4}>
+            <Pie animationDuration={450} data={rows} dataKey="value" nameKey="name" innerRadius="68%" outerRadius="100%" paddingAngle={2} stroke={t.surface} strokeWidth={2} cornerRadius={4}>
               {rows.map((d, i) => <Cell key={d.name} fill={colorOf(d, i)} />)}
             </Pie>
             <Tooltip content={<ChartTooltip />} />

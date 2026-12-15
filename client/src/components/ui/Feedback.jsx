@@ -39,10 +39,7 @@ export function PageSkeleton() {
 export function EmptyState({ icon: Icon = Inbox, title, description, action, compact }) {
   return (
     <div className={clsx('flex flex-col items-center justify-center text-center', compact ? 'py-8 px-4' : 'py-16 px-6')}>
-      <div className="relative mb-4">
-        <div className="absolute inset-0 rounded-2xl bg-brand/15 blur-xl" />
-        <div className="relative grid place-items-center size-12 rounded-2xl bg-gradient-to-br from-brand-soft to-accent-soft text-brand-ink border border-line"><Icon className="size-5" /></div>
-      </div>
+      <Icon className="size-6 mb-3 text-ink-3" strokeWidth={1.5} />
       <h3 className="font-bold text-ink text-[15px]">{tx(title)}</h3>
       {description && <p className="text-ink-3 text-[13px] mt-1 max-w-sm">{tx(description)}</p>}
       {action && <div className="mt-4">{action}</div>}

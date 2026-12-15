@@ -49,7 +49,6 @@ export default function CampaignDetail() {
   return (
     <div className="animate-fade space-y-5">
       <Card className="relative overflow-hidden">
-        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-teal-500" />
         <div className="flex flex-col xl:flex-row xl:items-start gap-5">
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-2">

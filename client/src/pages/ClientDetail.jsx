@@ -42,9 +42,8 @@ export default function ClientDetail() {
   return (
     <div className="animate-fade space-y-5">
       <Card className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-brand-soft/60 via-transparent to-accent-soft/60 pointer-events-none" />
         <div className="relative flex flex-col md:flex-row md:items-center gap-5">
-          <span className="grid place-items-center size-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-teal-500 text-white text-xl font-extrabold shadow-lg">{initials(c.name)}</span>
+          <span className="grid place-items-center size-16 rounded-2xl bg-brand-soft text-brand-ink text-xl font-extrabold shadow-lg">{initials(c.name)}</span>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2"><h1 className="text-2xl font-extrabold tracking-tight">{c.name}</h1><Badge value={c.status} /></div>
             <p className="text-ink-2">{[c.companyName, c.industry].filter(Boolean).join(' · ')}</p>

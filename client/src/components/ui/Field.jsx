@@ -1,4 +1,5 @@
 import { forwardRef, useId } from 'react';
+import { useSlider } from '../../hooks/useSlider';
 import { CalendarDays, ChevronDown, Search } from 'lucide-react';
 import clsx from 'clsx';
 import { tx } from '../../i18n';
@@ -104,16 +105,19 @@ export function Checkbox({ checked, onChange, label, className, ...props }) {
 }
 
 export function Segmented({ value, onChange, options, size = 'md' }) {
+  const slider = useSlider([value, options.length]);
   return (
-    <div className="inline-flex max-w-full overflow-x-auto p-1 rounded-xl bg-surface-3 gap-1" role="tablist">
+    <div ref={slider.ref} className="relative inline-flex max-w-full overflow-x-auto p-0.5 rounded-xl bg-surface-3" role="tablist">
+      <span aria-hidden="true" className="slider absolute inset-y-0.5 rounded-lg bg-surface border border-line" style={slider.style} />
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           role="tab"
           aria-selected={value === o.value}
+          data-active={value === o.value}
           onClick={() => onChange(o.value)}
-          className={clsx('inline-flex items-center gap-1.5 rounded-lg font-semibold transition-all', size === 'sm' ? 'h-7 px-2.5 text-[12px]' : 'h-8 px-3 text-[13px]', value === o.value ? 'bg-surface text-ink shadow-card' : 'text-ink-3 hover:text-ink')}
+          className={clsx('relative inline-flex items-center gap-1.5 rounded-lg font-medium transition-colors', size === 'sm' ? 'h-7 px-2.5 text-[12px]' : 'h-8 px-3 text-[13px]', value === o.value ? 'text-ink' : 'text-ink-3 hover:text-ink')}
         >
           {o.icon && <o.icon className="size-4" />}
           {tx(o.label)}

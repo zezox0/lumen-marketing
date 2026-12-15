@@ -250,7 +250,7 @@ export default function Integrations() {
       <PageHeader title={$t("Integrations")} subtitle={operator ? $t("Connect ad platforms and messaging through their official APIs. Status is only “connected” after the provider verifies the credentials.") : $t('Connect your ad accounts and their results come in automatically.')} />
       {sys?.ai && (
         <Card className="flex items-center gap-4">
-          <span className="grid place-items-center size-11 rounded-xl bg-gradient-to-br from-indigo-500 to-teal-500 text-white"><Sparkles className="size-5" /></span>
+          <span className="grid place-items-center size-11 rounded-xl bg-brand-soft text-brand-ink"><Sparkles className="size-5" /></span>
           <div className="flex-1"><div className="font-bold">{$t("AI provider")}</div><div className="text-[13px] text-ink-2">{sys.ai.configured ? `${sys.ai.providerLabel} · model ${sys.ai.model}` : sys.ai.reason}</div></div>
           <Badge tone={sys.ai.configured ? 'emerald' : 'amber'}>{sys.ai.configured ? $t("Configured") : $t("Not configured")}</Badge>
         </Card>

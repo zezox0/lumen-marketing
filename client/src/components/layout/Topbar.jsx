@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Languages, Menu as MenuIcon, Search, Bell, Plus, Sparkles, Sun, Moon, Monitor, LogOut, User, Settings, Megaphone, Building2, Users2, ListChecks, UserCog, Command, CheckCheck } from 'lucide-react';
+import { Languages, Menu as MenuIcon, Search, Bell, Plus, MessageSquareText, Sun, Moon, Monitor, LogOut, User, Settings, Megaphone, Building2, Users2, ListChecks, UserCog, Command, CheckCheck } from 'lucide-react';
 import clsx from 'clsx';
 import { api } from '../../lib/api';
 import { ago, humanize } from '../../lib/format';
@@ -59,7 +59,7 @@ function GlobalSearch() {
         onFocus={() => setOpen(true)}
         onKeyDown={onKey}
         placeholder={$t("Search campaigns, clients, tasks…")}
-        className="input h-10 ps-9 pe-14 bg-surface-2"
+        className="input h-9 ps-9 pe-14 bg-surface-2"
         aria-label={$t("Global search")}
         role="combobox"
         aria-expanded={open}
@@ -73,7 +73,7 @@ function GlobalSearch() {
               const Icon = TYPE_ICON[r.type] ?? Search;
               return (
                 <button key={`${r.type}-${r.id}`} onMouseEnter={() => setActive(i)} onClick={() => go(r)} className={clsx('w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-start', i === active ? 'bg-surface-3' : '')} role="option" aria-selected={i === active}>
-                  <span className="grid place-items-center size-8 rounded-lg bg-brand-soft text-brand-ink"><Icon className="size-4" /></span>
+                  <Icon className="size-4 text-ink-3 shrink-0" />
                   <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-semibold text-ink truncate">{r.title}</span><span className="block text-[11.5px] text-ink-3 capitalize">{r.type}{r.subtitle ? ` · ${humanize(r.subtitle)}` : ''}</span></span>
                 </button>
               );
@@ -126,7 +126,7 @@ function Notifications() {
   );
 }
 
-const CRUMB_LABEL = { campaigns: 'Campaigns', audiences: 'Audiences', clients: 'Clients', content: 'Content Studio', calendar: 'Calendar', employees: 'Employees', tasks: 'Tasks', budget: 'Budget', reports: 'Reports', analytics: 'Performance', assistant: 'AI Assistant', integrations: 'Integrations', activity: 'Activity', settings: 'Settings', portal: 'Portal' };
+const CRUMB_LABEL = { campaigns: 'Campaigns', audiences: 'Audiences', clients: 'Clients', content: 'Content Studio', calendar: 'Calendar', employees: 'Employees', tasks: 'Tasks', budget: 'Budget', reports: 'Reports', analytics: 'Performance', assistant: 'Assistant', integrations: 'Integrations', activity: 'Activity', settings: 'Settings', portal: 'Portal' };
 
 export function Breadcrumbs() {
   const { pathname } = useLocation();
@@ -161,15 +161,15 @@ export function Topbar({ onOpenMobile, onOpenAssistant }) {
     { label: $t("New audience"), icon: Users2, onClick: () => nav('/audiences?new=1'), hidden: !can('manage_audiences') },
   ];
   return (
-    <header className="sticky top-0 z-20 h-16 bg-surface/80 backdrop-blur-xl border-b border-line">
+    <header className="sticky top-0 z-20 h-16 bg-surface border-b border-line">
       <div className="h-full flex items-center gap-2 px-3 sm:px-6">
         {!isClient && <IconButton icon={MenuIcon} label={$t("Open menu")} className="lg:hidden" onClick={onOpenMobile} />}
         <GlobalSearch />
         <div className="ms-auto flex items-center gap-1">
-          {!isClient && <div className="hidden sm:block"><Menu trigger={<Button size="sm" icon={Plus}>{$t("Create")}</Button>} items={quick} /></div>}
+          {!isClient && <div className="hidden sm:block"><Menu trigger={<Button size="sm" variant="secondary" icon={Plus}>{$t("Create")}</Button>} items={quick} /></div>}
           {can('use_ai_assistant') && (
-            <button onClick={onOpenAssistant} className="hidden sm:inline-flex items-center gap-1.5 h-8 px-3 rounded-lg whitespace-nowrap text-[13px] font-semibold text-brand-ink bg-gradient-to-r from-brand-soft to-accent-soft hover:brightness-95 transition" title={$t("Ask AI (Ctrl+J)")}>
-              <Sparkles className="size-4" />{' '}{$t("Ask AI")}
+            <button onClick={onOpenAssistant} className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 rounded-lg whitespace-nowrap text-[13px] font-medium text-ink-2 hover:bg-surface-3 hover:text-ink transition-colors" title={$t("Ask the assistant (Ctrl+J)")} aria-label={$t('Ask the assistant')}>
+              <MessageSquareText className="size-[17px]" strokeWidth={1.75} /><span className="hidden md:inline">{$t('Ask the assistant')}</span>
             </button>
           )}
           <Menu

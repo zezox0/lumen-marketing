@@ -36,7 +36,7 @@ export function ToastProvider({ children }) {
               <div className="min-w-0">
                 <div className="font-semibold text-[13.5px]">{tx(t.title)}</div>
                 {t.description && <div className="text-[13px] text-ink-2 mt-0.5 break-words">{tx(t.description)}</div>}
-                {t.action && <button type="button" onClick={() => { t.action.onClick(); dismiss(t.id); }} className="mt-2 inline-flex items-center h-8 px-3 rounded-lg bg-brand text-white text-[12.5px] font-semibold hover:opacity-90">{tx(t.action.label)}</button>}
+                {t.action && <button type="button" onClick={() => { t.action.onClick(); dismiss(t.id); }} className="mt-2 inline-flex items-center h-8 px-3 rounded-lg bg-brand text-on-brand text-[12.5px] font-semibold hover:opacity-90">{tx(t.action.label)}</button>}
               </div>
               <button onClick={() => dismiss(t.id)} className="absolute top-3 end-3 text-ink-3 hover:text-ink" aria-label={$t("Dismiss")}><X className="size-4" /></button>
             </div>

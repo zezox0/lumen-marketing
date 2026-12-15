@@ -9,13 +9,15 @@ export const setCurrency = (c) => (currency = c || 'USD');
 
 // In Arabic, regional currencies read best as "1,250 ج.م" (Latin digits kept, as everywhere else in the app).
 const AR_SYMBOL = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', BHD: 'د.ب', OMR: 'ر.ع', JOD: 'د.أ' };
+// Large numbers read as words in Arabic (125 ألف), as people say them.
+const compactLocale = () => (dayjs.locale() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US');
 export const money = (n, { compact = false } = {}) => {
   if (n == null) return '—';
-  const opts = { maximumFractionDigits: compact || Math.abs(n) >= 1000 ? 0 : 2, notation: compact ? 'compact' : 'standard' };
-  if (dayjs.locale() === 'ar' && AR_SYMBOL[currency]) return `${new Intl.NumberFormat('en-US', { ...opts, minimumFractionDigits: opts.maximumFractionDigits ? 2 : 0 }).format(n)} ${AR_SYMBOL[currency]}`;
+  const opts = { maximumFractionDigits: compact || Math.abs(n) >= 1000 || Number.isInteger(Number(n)) ? 0 : 2, notation: compact ? 'compact' : 'standard' };
+  if (dayjs.locale() === 'ar' && AR_SYMBOL[currency]) return `${new Intl.NumberFormat(compact ? compactLocale() : 'en-US', { ...opts, minimumFractionDigits: opts.maximumFractionDigits ? 2 : 0 }).format(n)} ${AR_SYMBOL[currency]}`;
   return new Intl.NumberFormat('en-US', { style: 'currency', currency, ...opts }).format(n);
 };
-export const number = (n, { compact = false } = {}) => (n == null ? '—' : new Intl.NumberFormat('en-US', { notation: compact ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(n));
+export const number = (n, { compact = false } = {}) => (n == null ? '—' : new Intl.NumberFormat(compact ? compactLocale() : 'en-US', { notation: compact ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(n));
 export const pct = (n, d = 1) => (n == null ? '—' : `${Number(n).toFixed(d)}%`);
 // Arabic reads day → month → year (8 ديسمبر 2026); English keeps Dec 8, 2026.
 const ar = () => dayjs.locale() === 'ar';

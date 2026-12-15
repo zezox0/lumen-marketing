@@ -83,7 +83,7 @@ export function RecoverySteps({ current }) {
           <li key={s.label} className={clsx('flex items-center gap-2', i < STEPS.length - 1 && 'flex-1')} aria-current={active ? 'step' : undefined}>
             <span className={clsx(
               'grid place-items-center size-8 rounded-full border text-[12px] font-bold transition-all duration-300 shrink-0',
-              done && 'bg-brand border-brand text-white',
+              done && 'bg-brand border-brand text-on-brand',
               active && 'border-brand text-brand bg-brand-soft ring-4 ring-[var(--ring)]',
               !done && !active && 'border-line text-ink-3 bg-surface',
             )}>

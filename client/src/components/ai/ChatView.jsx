@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ArrowUp, Copy, Check, RotateCw, Sparkles, Square, Database, AlertTriangle, KeyRound } from 'lucide-react';
+import { ArrowUp, Copy, Check, RotateCw, MessageSquareText, Square, Database, AlertTriangle, KeyRound } from 'lucide-react';
 import clsx from 'clsx';
 import { api, streamPost, errorMessage } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
@@ -40,9 +40,9 @@ function Message({ m, onRetry, isLast, user }) {
   const copy = async () => { await navigator.clipboard.writeText(m.content); setCopied(true); setTimeout(() => setCopied(false), 1500); };
   return (
     <div className={clsx('flex gap-3 group animate-fade', mine && 'flex-row-reverse')}>
-      {mine ? <Avatar user={user} size={30} /> : <span className="grid place-items-center size-[30px] rounded-full bg-gradient-to-br from-indigo-500 to-teal-500 text-white shrink-0 shadow"><Sparkles className="size-4" /></span>}
+      {mine ? <Avatar user={user} size={30} /> : <span className="grid place-items-center size-[30px] rounded-full bg-brand-soft text-brand-ink shrink-0 shadow"><MessageSquareText className="size-4" /></span>}
       <div className={clsx('min-w-0 max-w-[85%]', mine && 'flex flex-col items-end')}>
-        <div className={clsx('rounded-2xl px-4 py-2.5', mine ? 'bg-brand text-white rounded-se-md' : m.isError ? 'bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-ss-md' : 'bg-surface border border-line rounded-ss-md shadow-card')}>
+        <div className={clsx('rounded-2xl px-4 py-2.5', mine ? 'bg-brand text-on-brand rounded-se-md' : m.isError ? 'bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-ss-md' : 'bg-surface border border-line rounded-ss-md shadow-card')}>
           {mine ? <p className="whitespace-pre-wrap text-[14px] leading-relaxed">{m.content}</p> : (
             <div className={clsx('prose-chat', m.isError && 'text-rose-700 dark:text-rose-300')}>
               {m.isError && <AlertTriangle className="size-4 inline me-1.5 -mt-0.5" />}
@@ -163,7 +163,7 @@ export function ChatView({ conversationId, onConversationCreated, onChanged, com
         <div className="max-w-3xl mx-auto space-y-5">
           {loading ? <div className="grid place-items-center py-20"><Spinner /></div> : !messages.length ? (
             <div className={clsx('text-center', compact ? 'pt-4' : 'pt-12')}>
-              <span className="relative inline-grid place-items-center size-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-teal-500 text-white shadow-lg"><Sparkles className="size-6" /></span>
+              <span className="relative inline-grid place-items-center size-14 rounded-2xl bg-brand-soft text-brand-ink"><MessageSquareText className="size-6" /></span>
               <h2 className={clsx('mt-4 font-extrabold tracking-tight text-ink', compact ? 'text-lg' : 'text-2xl')}>{$t('How can I help, {name}?', { name: user.fullName.split(' ')[0] })}</h2>
               <p className="mt-1 text-[13px] text-ink-3">{$t("I can answer from your live campaign data (only what you're allowed to see) and help with strategy, copy and plans.")}</p>
               <div className={clsx('mt-6 grid gap-2 text-start', !compact && 'sm:grid-cols-2')}>
@@ -198,7 +198,7 @@ export function ChatView({ conversationId, onConversationCreated, onChanged, com
             {streaming ? (
               <button onClick={() => abortRef.current?.abort()} className="grid place-items-center size-9 rounded-xl bg-ink text-surface hover:opacity-90" aria-label={$t("Stop generating")}><Square className="size-3.5 fill-current" /></button>
             ) : (
-              <button onClick={() => send()} disabled={!input.trim()} className="grid place-items-center size-9 rounded-xl bg-brand text-white disabled:opacity-40 hover:bg-brand-hover transition" aria-label={$t("Send message")}><ArrowUp className="size-4" /></button>
+              <button onClick={() => send()} disabled={!input.trim()} className="grid place-items-center size-9 rounded-xl bg-brand text-on-brand disabled:opacity-40 hover:bg-brand-hover transition" aria-label={$t("Send message")}><ArrowUp className="size-4" /></button>
             )}
           </div>
           <p className="mt-1.5 text-[11px] text-ink-3 text-center">{$t("AI suggestions can be wrong — verify important numbers. The assistant cannot change data.")}</p>

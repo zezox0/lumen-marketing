@@ -69,8 +69,8 @@ export default function AcceptInvite() {
   return (
     <AuthShell wide title={$t('Join {company}', { company: invite.company })} subtitle={invite.invitedBy ? $t('{name} invited you. Choose how you’ll sign in.', { name: invite.invitedBy }) : $t('Choose how you’ll sign in.')}>
       <form onSubmit={submit} className="space-y-4 animate-step" noValidate>
-        <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-brand-soft to-surface-2 border border-line px-4 py-3.5">
-          <span className="grid place-items-center size-10 rounded-xl bg-brand text-white shrink-0"><PartyPopper className="size-5" /></span>
+        <div className="flex items-center gap-3 rounded-2xl bg-surface-2 border border-line px-4 py-3.5">
+          <span className="grid place-items-center size-10 rounded-xl bg-brand text-on-brand shrink-0"><PartyPopper className="size-5" /></span>
           <div className="min-w-0 flex-1 text-[13px]">
             <div className="font-bold text-ink flex items-center gap-1.5"><Building2 className="size-3.5" />{invite.company}</div>
             <div className="text-ink-3 truncate" dir="ltr">{invite.email}</div>

@@ -31,12 +31,12 @@ export function AppLayout() {
     <div className="min-h-screen overflow-x-clip">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[100] card px-3 py-2">{$t("Skip to content")}</a>
       <Sidebar collapsed={collapsed} onToggle={toggle} mobileOpen={mobile} onCloseMobile={() => setMobile(false)} />
-      <div className={clsx('transition-[padding] duration-200', collapsed ? 'lg:ps-[72px]' : 'lg:ps-[248px]')}>
+      <div className={clsx('transition-[padding] duration-200', collapsed ? 'lg:ps-[72px]' : 'lg:ps-[232px]')}>
         <Topbar onOpenMobile={() => setMobile(true)} onOpenAssistant={() => setAiOpen(true)} />
         <main id="main" className={fullBleed ? '' : 'px-4 sm:px-6 lg:px-8 py-6 max-w-[1600px] mx-auto'}>
           {!fullBleed && <Breadcrumbs />}
           {/* Page-level suspense keeps the sidebar and top bar on screen while a page loads. */}
-          <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
+          <Suspense fallback={<PageSkeleton />}><div key={pathname} className={fullBleed ? undefined : 'page-in'}><Outlet /></div></Suspense>
         </main>
       </div>
       <FloatingAssistant open={aiOpen} setOpen={setAiOpen} />

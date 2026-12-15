@@ -12,7 +12,12 @@ export function ThemeProvider({ children }) {
     const apply = () => {
       const r = theme === 'system' ? (systemDark() ? 'dark' : 'light') : theme;
       setResolved(r);
-      document.documentElement.classList.toggle('dark', r === 'dark');
+      const root = document.documentElement;
+      if (root.classList.contains('dark') !== (r === 'dark')) {
+        root.classList.add('theme-fade');
+        setTimeout(() => root.classList.remove('theme-fade'), 320);
+      }
+      root.classList.toggle('dark', r === 'dark');
     };
     apply();
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
